@@ -343,6 +343,17 @@
 </div>
 <script>window.backendReady = import("./js/backend.js");</script>
 <script src="app.js"></script>
-<script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}));</script>
+<script>
+if ("serviceWorker" in navigator) {
+  const had = !!navigator.serviceWorker.controller;   // une version était déjà installée
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {   // nouvelle version prête : on recharge une fois
+    if (had && !reloaded) { reloaded = true; location.reload(); }
+  });
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
+    .then((reg) => { reg.update().catch(() => {}); document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update().catch(() => {}); }); })
+    .catch(() => {}));
+}
+</script>
 </body>
 </html>
