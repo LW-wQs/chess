@@ -252,7 +252,10 @@ function layout() {
   const review = tab === "analysis" && analysis.reviewing;
   $("#main").classList.toggle("wide", tab === "stats" || (tab === "analysis" && !review) || (tab === "blind" && !blind.showBoard));
   $("#evalbar").hidden = !review;
-  $("#main").classList.toggle("setup", tab === "play" && !game.inGame);   // téléphone : choix du bot avant l'échiquier
+  $("#main").classList.toggle("setup", tab === "play" && !game.inGame);
+  const inG = tab === "play" && game.inGame;
+  document.body.classList.toggle("ingame", inG);
+  $("#mstrip").hidden = !inG;   // téléphone : choix du bot avant l'échiquier
 }
 function showTab(t) {
   tab = t; window.scrollTo(0, 0);
@@ -429,6 +432,8 @@ const game = {
     const b = this.bot;
     setBars(this.user, { [this.user]: ["Toi", "", avatarSvg(USER_AV)], [opp]: [b.name, `(${b.elo})`, avatarSvg(b.av)] }, s.fen);
     renderMoveList($("#moves"), this.sans.map((san) => ({ san })), this.view);
+    this.renderStrip();
+    document.body.classList.toggle("gameover", !!this.over);
     if (!atEnd) msg(this.view === 0 ? "Position de départ." : `Position après le coup ${this.view}.`);
     else if (this.over) {
       const o = this.outcome(); msg(`${o.title} ${o.sub.toLowerCase()}.`.replace("  ", " "), o.kind === "win" ? "good" : "");
@@ -492,6 +497,26 @@ const game = {
       setTimeout(() => { if (gid === this.gid && !this.over && !this.busy && this.cur.fen === fen) this.onMove(pre); }, 80);
     } else if (cancelled) msg("Pré-coup annulé : il n'est plus possible.");
   },
+  fig(san, i) {   // « Cf3 » -> pièce dessinée + « f3 » (comme dans l'appli chess.com)
+    const m = /^([KQRBN])(.*)$/.exec(san);
+    return m ? pieceSvg(i % 2 === 0 ? m[1] : m[1].toLowerCase(), "fig") + esc(m[2]) : esc(san);
+  },
+  renderStrip() {
+    const el = $("#ms-moves");
+    el.innerHTML = this.sans.map((san, i) =>
+      (i % 2 === 0 ? `<span class="sn">${i / 2 + 1}.</span>` : "") +
+      `<span class="sm${i + 1 === this.view ? " cur" : ""}" data-ply="${i + 1}">${this.fig(san, i)}</span>`).join("")
+      || '<span class="sn">Les coups apparaîtront ici</span>';
+    const c = el.querySelector(".cur");
+    if (c) el.scrollLeft = c.offsetLeft - el.clientWidth / 2 + c.offsetWidth / 2; else el.scrollLeft = el.scrollWidth;
+  },
+  async undo() {   // reprendre son dernier coup (annule aussi la réponse du bot)
+    if (this.over || this.busy || !this.inGame || this.cur.turn !== this.user || this.ucis.length < 2)
+      return msg("Rien à annuler pour l'instant.");
+    this.ucis.splice(-2); this.sans.splice(-2); this.states.splice(-2);
+    this.view = this.states.length - 1; this.hint = null; this.premove = null; this.preDests = null;
+    this.render();
+  },
   go(p) {
     if (!this.states.length) return;
     this.view = Math.max(0, Math.min(this.states.length - 1, p)); this.render();
@@ -529,6 +554,19 @@ $("#copy-pgn").onclick = async () => {
   game.sans.forEach((m, i) => { out += (i % 2 === 0 ? `${i / 2 + 1}. ` : "") + m + " "; });
   await navigator.clipboard.writeText(out.trim()); msg("PGN copié.", "good");
 };
+$("#ms-moves").onclick = (e) => { const t = e.target.closest(".sm"); if (t) game.go(+t.dataset.ply); };
+$("#ms-prev").onclick = () => game.go(game.view - 1);
+$("#ms-next").onclick = () => game.go(game.view + 1);
+$("#m-resign").onclick = () => $("#resign").click();
+$("#m-hint").onclick = () => $("#hint-play").click();
+$("#m-undo").onclick = () => game.undo().catch((e) => msg(e.message, "bad"));
+$("#m-opts").onclick = () => { $("#msheet").hidden = false; };
+const closeSheet = () => { $("#msheet").hidden = true; };
+$("#sh-close").onclick = closeSheet;
+$("#msheet").onclick = (e) => { if (e.target.id === "msheet") closeSheet(); };
+$("#sh-new").onclick = () => { closeSheet(); $("#new-from-game").click(); };
+$("#sh-settings").onclick = () => { closeSheet(); $("#open-settings").click(); };
+$("#sh-pgn").onclick = () => { closeSheet(); $("#copy-pgn").click(); };
 $("#moves").onclick = (e) => { const t = e.target.closest(".mv"); if (t) game.go(+t.dataset.ply); };
 $("#g-first").onclick = () => game.go(0);
 $("#g-prev").onclick = () => game.go(game.view - 1);

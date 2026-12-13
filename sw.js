@@ -1,6 +1,6 @@
 // Service worker : l'appli fonctionne hors ligne. Les fichiers sont servis depuis le cache,
 // et mis à jour en arrière-plan (la nouvelle version s'affiche au lancement suivant).
-const CACHE = "echecs-v1";
+const CACHE = "echecs-v2";
 const FILES = [
   "./", "index.html", "style.css", "app.js", "pieces.svg", "manifest.webmanifest",
   "js/backend.js", "js/engine.js", "js/rules.js", "js/store.js",

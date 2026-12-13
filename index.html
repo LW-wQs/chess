@@ -31,6 +31,8 @@
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>
   <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A9.6 9.6 0 0 1 12 5c6 0 9.5 7 9.5 7a16 16 0 0 1-3.1 4M6.6 6.6C4 8.3 2.5 12 2.5 12S6 19 12 19c1.6 0 3-.4 4.2-1"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
   <symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 5l9 7-9 7zM18 5v14"/></symbol>
 </svg>
 
@@ -55,6 +57,11 @@
       <div class="pbar" id="bar-top"></div>
       <div id="board" class="board"></div>
       <div class="pbar" id="bar-bot"></div>
+      <div id="mstrip" class="mstrip" hidden>
+        <button id="ms-prev" class="msarrow" aria-label="Coup précédent"><svg class="ic"><use href="#i-prev"/></svg></button>
+        <div id="ms-moves" class="msmoves"></div>
+        <button id="ms-next" class="msarrow" aria-label="Coup suivant"><svg class="ic"><use href="#i-next"/></svg></button>
+      </div>
       <div id="evalbar" class="evalbar" hidden><div id="evalfill"></div><span id="evaltxt"></span></div>
       <div id="msg" class="msg"></div>
       <div id="endmodal" class="endmodal" hidden></div>
@@ -254,6 +261,21 @@
     <label class="switch"><span>Thème du plateau</span>
       <select data-set="theme"><option value="green">Vert</option><option value="brown">Bois</option><option value="blue">Bleu</option></select>
     </label>
+  </div>
+</div>
+<!-- Téléphone : barre d'outils en bas pendant une partie -->
+<div id="mbar" class="mbar">
+  <button id="m-opts"><svg class="ic"><use href="#i-menu"/></svg><span>Options</span></button>
+  <button id="m-resign"><svg class="ic"><use href="#i-flag"/></svg><span>Abandonner</span></button>
+  <button id="m-hint"><svg class="ic"><use href="#i-bulb"/></svg><span>Indice</span></button>
+  <button id="m-undo"><svg class="ic"><use href="#i-undo"/></svg><span>Annuler</span></button>
+</div>
+<div id="msheet" class="msheet" hidden>
+  <div class="sheetbody">
+    <button id="sh-new" class="btn big">Nouvelle partie</button>
+    <button id="sh-settings" class="btn big">Réglages</button>
+    <button id="sh-pgn" class="btn big">Copier le PGN</button>
+    <button id="sh-close" class="btn big flat">Fermer</button>
   </div>
 </div>
 <script>window.backendReady = import("./js/backend.js");</script>
