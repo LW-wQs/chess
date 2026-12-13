@@ -443,3 +443,11 @@ select.bigselect:hover, select.bigselect:focus { border-color:var(--accent); out
   body.inpuzzle .pinfo { flex:0 0 auto; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
+
+.anbusy { position:fixed; inset:0; z-index:200; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; padding:24px; }
+.anbusy[hidden] { display:none; }
+.anbox { width:min(100%,360px); background:var(--side); border-radius:16px; padding:20px; display:flex; flex-direction:column; gap:12px; animation:pop .25s ease-out; }
+.antitle { font-size:1.1rem; font-weight:800; }
+.anbar { height:10px; border-radius:6px; background:rgba(255,255,255,.12); overflow:hidden; }
+#an-busy-fill { height:100%; background:var(--accent); transition:width .2s; }
+.ansub { color:var(--muted); font-size:.9rem; }

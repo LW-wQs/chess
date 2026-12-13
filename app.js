@@ -855,8 +855,16 @@ const analysis = {
     st.textContent = "";
     let d = await api("/api/games/" + id);
     if (!d.analyzed) {
-      st.textContent = "Analyse en cours… cela peut prendre une minute.";
-      d = await api("/api/games/" + id + "/analyze", {});
+      const bz = $("#anbusy"), fill = $("#an-busy-fill"), sub = $("#an-busy-sub"), cl = $("#an-busy-close");
+      $("#an-busy-title").textContent = "Analyse en cours…"; fill.style.width = "0%"; sub.textContent = "Préparation du moteur…"; cl.hidden = true; bz.hidden = false;
+      globalThis.analysisProgress = (i, n) => { fill.style.width = Math.round((100 * i) / n) + "%"; sub.textContent = `Position ${i} sur ${n}`; };
+      cl.onclick = () => { bz.hidden = true; };
+      try { d = await api("/api/games/" + id + "/analyze", {}); }
+      catch (e) {
+        $("#an-busy-title").textContent = "L'analyse a échoué"; sub.textContent = String((e && e.message) || e); cl.hidden = false;
+        throw e;
+      } finally { globalThis.analysisProgress = null; }
+      bz.hidden = true;
       st.textContent = "";
     }
     this.d = d; this.ply = 0; this.showBest = false; this.orient = d.user_color;
