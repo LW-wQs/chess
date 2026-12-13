@@ -1,4 +1,5 @@
 // Remplace le serveur Flask : mêmes « routes », mais tout est calculé dans le navigateur.
+import { isBook } from "./book.js";
 import { Chess, START_FEN, uciOf, board, state, playUci, sanOf, premoves } from "./rules.js";
 import { LEVELS, stockfish } from "./engine.js";
 import * as store from "./store.js";
@@ -81,12 +82,18 @@ async function stats() {
 // ---------- Analyse ----------
 const winPct = (cp) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
 const moveAccuracy = (loss) => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
+const PV = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+function material(fen, color) {   // pions/pièces du camp `color` moins ceux de l'adversaire
+  let s = 0;
+  for (const row of new Chess(fen).board()) for (const c of row) if (c && PV[c.type]) s += (c.color === color ? 1 : -1) * PV[c.type];
+  return s;
+}
 function classify(loss, isBest) {
   if (isBest) return "best";
   if (loss >= 15) return "blunder";
   if (loss >= 10) return "mistake";
   if (loss >= 5) return "inaccuracy";
-  return "good";
+  return loss >= 2 ? "good" : "excellent";
 }
 
 function loadGame(pgn) {
@@ -105,9 +112,12 @@ async function runAnalysis(pgn, onProgress) {
     if (ch.isCheckmate()) out.push([ch.turn() === "w" ? -10000 : 10000, null]);
     else if (ch.isGameOver()) out.push([0, null]);
     else {
-      const r = await stockfish.analyse(fens[i], 200);
+      let r;
+      try { r = await stockfish.analyse(fens[i], 200); }
+      catch (_) { r = await stockfish.analyse(fens[i], 200); }   // un seul nouvel essai si le moteur a été relancé
       const cp = Math.max(-10000, Math.min(10000, ch.turn() === "w" ? r.cp : -r.cp));
-      out.push([cp, r.best]);
+      const cp2 = r.cp2 == null ? null : Math.max(-10000, Math.min(10000, ch.turn() === "w" ? r.cp2 : -r.cp2));
+      out.push([cp, r.best, cp2]);
     }
     if (onProgress) onProgress(i + 1, fens.length);
   }
@@ -116,20 +126,43 @@ async function runAnalysis(pgn, onProgress) {
 
 function buildPayload(pgn, evals, userColor, engineLabel) {
   const { hist, fens, headers } = loadGame(pgn);
-  const moves = hist.map((m, i) => {
+  const sans = hist.map((m) => m.san);
+  const moves = [];
+  hist.forEach((m, i) => {
     const whiteMoved = m.color === "w";
     let w0 = winPct(evals[i][0]), w1 = winPct(evals[i + 1][0]);
     if (!whiteMoved) { w0 = 100 - w0; w1 = 100 - w1; }
     const bestUci = evals[i][1], isBest = bestUci === uciOf(m);
     const loss = isBest ? 0 : Math.max(0, w0 - w1);
     const bestSan = bestUci && !isBest ? sanOf(new Chess(m.before), bestUci) : null;
-    return { san: m.san, uci: uciOf(m), color: whiteMoved ? "white" : "black", cls: classify(loss, isBest),
-             loss: round1(loss), acc: round1(moveAccuracy(loss)), best_uci: isBest ? null : bestUci, best_san: bestSan };
+    let cls = classify(loss, isBest);
+    const prevLoss = i > 0 ? moves[i - 1].loss : 0;
+    if (cls === "best" || cls === "excellent") {
+      // sacrifice de matériel qui ne coûte rien : brillant
+      const reply = evals[i + 1] && evals[i + 1][1];
+      if (reply && loss < 2 && w1 >= 45 && w0 < 85 && !m.promotion) {
+        try {
+          const ch2 = new Chess(m.after);
+          ch2.move({ from: reply.slice(0, 2), to: reply.slice(2, 4), promotion: reply[4] });
+          const sac = material(m.before, m.color) - material(ch2.fen(), m.color);
+          if (sac >= 3) cls = "brilliant";
+        } catch (_) {}
+      }
+      // seul bon coup (le 2e meilleur est nettement moins bon) : génial
+      if (cls === "best" && evals[i][2] != null) {
+        let w2 = winPct(evals[i][2]); if (!whiteMoved) w2 = 100 - w2;
+        if (w0 - w2 >= 0 && w1 - w2 >= 25 && w1 >= 40 && w1 < 97) cls = "great";
+      }
+    }
+    if ((cls === "inaccuracy" || cls === "mistake") && prevLoss >= 8 && w0 >= 60) cls = "miss";
+    if (isBook(sans, i) && !["brilliant", "blunder", "mistake", "miss"].includes(cls) && loss < 10) cls = "book";
+    moves.push({ san: m.san, uci: uciOf(m), color: whiteMoved ? "white" : "black", cls,
+             loss: round1(loss), acc: round1(moveAccuracy(loss)), best_uci: isBest ? null : bestUci, best_san: bestSan });
   });
   const side = (color) => {
     const ms = moves.filter((m) => m.color === color);
     const counts = {};
-    for (const c of ["best", "good", "inaccuracy", "mistake", "blunder"]) counts[c] = ms.filter((m) => m.cls === c).length;
+    for (const c of ["brilliant", "great", "best", "excellent", "good", "book", "inaccuracy", "mistake", "miss", "blunder"]) counts[c] = ms.filter((m) => m.cls === c).length;
     return { accuracy: ms.length ? round1(ms.reduce((a, m) => a + m.acc, 0) / ms.length) : null, counts };
   };
   let key = null, worst = null;
@@ -233,7 +266,7 @@ async function gamesGet(id) {
 
 async function gamesAnalyze(id) {
   const { g, row } = await findGame(id);
-  const evals = await runAnalysis(row.pgn), label = "Stockfish";
+  const evals = await runAnalysis(row.pgn, (i, n) => { if (globalThis.analysisProgress) globalThis.analysisProgress(i, n); }), label = "Stockfish";
   const payload = buildPayload(row.pgn, evals, row.user_color, label);
   row.analysis = { evals, engine: label };
   row.accuracy = payload.summary[row.user_color].accuracy;

@@ -58,14 +58,15 @@ class Stockfish {
   search(fen, options, go) {
     const job = this.queue.then(() => this.start()).then(async () => {
       try {
-        for (const [k, v] of Object.entries(options)) this.send(`setoption name ${k} value ${v}`);
+        for (const [k, v] of Object.entries({ MultiPV: 1, ...options })) this.send(`setoption name ${k} value ${v}`);
         this.send("ucinewgame");
         this.send("isready");
         await this.until((l) => l === "readyok");
         this.send("position fen " + fen);
-        let info = null;
+        let info = null, info2 = null;
         this.listeners = [(l) => {
-          if (l.startsWith("info") && / score (cp|mate) /.test(l) && !/ multipv [2-9]/.test(l)) info = l;
+          if (!l.startsWith("info") || !/ score (cp|mate) /.test(l)) return;
+          if (/ multipv 2 /.test(l)) info2 = l; else if (!/ multipv [3-9]/.test(l)) info = l;
         }];
         const waitBest = this.until((l) => l.startsWith("bestmove"), 30000);
         this.send(go);
@@ -79,6 +80,10 @@ class Stockfish {
           out.cp = m[1] === "cp" ? n : (n > 0 ? 10000 - n : -10000 - n);
           const pv = info.match(/ pv (\S+)/);
           out.pv = pv ? pv[1] : null;
+        }
+        if (info2) {
+          const m2 = info2.match(/score (cp|mate) (-?\d+)/), n2 = parseInt(m2[2], 10);
+          out.cp2 = m2[1] === "cp" ? n2 : (n2 > 0 ? 10000 - n2 : -10000 - n2);
         }
         return out;
       } catch (e) { this.reset(); throw e; }
@@ -96,7 +101,7 @@ class Stockfish {
   }
 
   // Évaluation en centipions, du point de vue du camp au trait.
-  analyse(fen, ms = 200) { return this.search(fen, FULL, `go movetime ${ms}`); }
+  analyse(fen, ms = 200) { return this.search(fen, { ...FULL, MultiPV: 2 }, `go movetime ${ms}`); }
 }
 
 export const stockfish = new Stockfish();
