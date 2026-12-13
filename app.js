@@ -329,9 +329,11 @@ function layout() {
   const inG = tab === "play" && game.inGame;
   document.body.classList.toggle("ingame", inG);
   document.body.classList.toggle("inpuzzle", tab === "puzzle");
-  $("#mh-title").textContent = inG ? `Contre ${game.bot.name}` : "Problèmes";
+  document.body.classList.toggle("inreview", review);
+  if (!review) { document.body.classList.remove("sumopen"); $("#an-sumbg").hidden = true; }
+  $("#mh-title").textContent = inG ? `Contre ${game.bot.name}` : review ? "Analyse" : "Problèmes";
   $("#mstrip").hidden = !inG;   // téléphone : choix du bot avant l'échiquier
-  const mode = inG ? "game" : tab === "puzzle" ? "puzzle" : "menu", key = mode + "|" + tab;
+  const mode = inG ? "game" : tab === "puzzle" ? "puzzle" : review ? "review" : "menu", key = mode + "|" + tab;
   if (layout.key && layout.key !== key && !REDUCED) {   // transition d'écran
     const back = mode === "menu" && layout.mode !== "menu", fwd = mode !== "menu" && layout.mode === "menu";
     const m = $("#main"); m.dataset.dir = back ? "back" : fwd ? "fwd" : "fade"; restart(m, "enter");
@@ -639,7 +641,8 @@ $("#ms-moves").onclick = (e) => { const t = e.target.closest(".sm"); if (t) game
 $("#ms-prev").onclick = () => game.go(game.view - 1);
 $("#ms-next").onclick = () => game.go(game.view + 1);
 function backToMenu() {   // flèche en haut à gauche
-  if (tab === "play" && game.inGame) {
+  if (tab === "analysis" && analysis.reviewing) analysis.back();
+  else if (tab === "play" && game.inGame) {
     game.leave().catch((e) => msg(e.message, "bad"));
   } else showTab("play");
 }
@@ -898,6 +901,9 @@ const analysis = {
         html += `<br>Meilleur coup : <b>${esc(m.best_san)}</b> <button id="an-showbest">${this.showBest ? "Revenir" : "Voir sur le plateau"}</button>`;
     }
     $("#an-comment").innerHTML = html;
+    const canBest = !!(m && m.best_san && !["best", "good"].includes(m.cls));
+    $("#ma-best").disabled = !canBest; $("#ma-best").classList.toggle("on", canBest && this.showBest);
+    $("#ma-prev").disabled = p <= 0; $("#ma-next").disabled = p >= d.moves.length;
     const sb = $("#an-showbest");
     if (sb) sb.onclick = () => { this.showBest = !this.showBest; this.render(); };
     renderMoveList($("#an-moves"), d.moves, p);
@@ -913,7 +919,7 @@ const analysis = {
       ${row("Imprécisions", (x) => x.counts.inaccuracy)}</table>` +
       (s.key ? `<button id="an-key" class="btn">Aller à ton pire coup (${esc(s.key.san)}, −${Math.round(s.key.loss)} %)</button>` : "") +
       (d.engine_weak ? '<div class="warn">⚠ Analyse faite avec le moteur de secours : peu fiable. Installe Stockfish pour une vraie analyse.</div>' : "");
-    const k = $("#an-key"); if (k) k.onclick = () => this.go(s.key.ply);
+    const k = $("#an-key"); if (k) k.onclick = () => { this.go(s.key.ply); closeSum(); };
   },
 };
 $("#games").onclick = async (e) => {
@@ -928,6 +934,13 @@ $("#games").onclick = async (e) => {
 };
 $("#an-moves").onclick = (e) => { const t = e.target.closest(".mv"); if (t) analysis.go(+t.dataset.ply); };
 $("#an-back").onclick = () => analysis.back();
+function closeSum() { document.body.classList.remove("sumopen"); $("#an-sumbg").hidden = true; }
+$("#ma-sum").onclick = () => { document.body.classList.add("sumopen"); $("#an-sumbg").hidden = false; };
+$("#an-sumbg").onclick = closeSum;
+$("#ma-flip").onclick = () => $("#an-flip").click();
+$("#ma-prev").onclick = () => analysis.go(analysis.ply - 1);
+$("#ma-next").onclick = () => analysis.go(analysis.ply + 1);
+$("#ma-best").onclick = () => { analysis.showBest = !analysis.showBest; analysis.render(); };
 $("#an-first").onclick = () => analysis.go(0);
 $("#an-prev").onclick = () => analysis.go(analysis.ply - 1);
 $("#an-next").onclick = () => analysis.go(analysis.ply + 1);
