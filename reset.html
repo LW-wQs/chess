@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Réparation de l'appli</title>
+<style>
+body{margin:0;padding:max(20px,env(safe-area-inset-top)) 18px 40px;background:#2b2a27;color:#eee;font:16px/1.45 -apple-system,Helvetica,Arial,sans-serif}
+h1{font-size:1.3rem;margin:.2em 0 .6em} .row{padding:9px 0;border-bottom:1px solid #444;display:flex;justify-content:space-between;gap:10px}
+.ok{color:#8fd16a;font-weight:700} .ko{color:#ef6a5e;font-weight:700} .dim{color:#a9a69f;font-size:.9rem}
+button{width:100%;margin-top:18px;padding:16px;font-size:1.05rem;font-weight:800;border:0;border-radius:12px;background:#81b64c;color:#10210a}
+pre{white-space:pre-wrap;color:#a9a69f;font-size:.85rem}
+</style></head><body>
+<h1>Diagnostic de l'appli</h1>
+<div id="out"><p class="dim">Vérification en cours…</p></div>
+<button id="fix">Réparer et ouvrir l'appli</button>
+<p class="dim">« Réparer » vide le cache de l'appli (pas tes niveaux ni tes parties) et recharge les fichiers depuis GitHub.</p>
+<script>
+const FILES = ["index.html","style.css","app.js","sw.js","manifest.webmanifest","js/backend.js","js/engine.js","js/rules.js","js/store.js","js/book.js",
+  "lib/chess.js","lib/stockfish-19-lite-single.js","lib/stockfish-19-lite-single.wasm","data/puzzles.json","icons/icon-192.png","icons/icon-512.png","icons/apple-touch-icon.png"];
+const out = document.getElementById("out");
+const row = (label, ok, extra = "") => `<div class="row"><span>${label}<div class="dim">${extra}</div></span><span class="${ok ? "ok" : "ko"}">${ok ? "✓" : "✗"}</span></div>`;
+async function txt(f) { const r = await fetch(f + "?t=" + Date.now(), { cache: "no-store" }); return r.ok ? await r.text() : null; }
+(async () => {
+  let h = "";
+  try {
+    const app = await txt("app.js"), sw = await txt("sw.js"), be = await txt("js/backend.js"), idx = await txt("index.html"), bk = await txt("js/book.js");
+    const av = app && (app.match(/APP_VERSION = (\d+)/) || [])[1];
+    const sv = sw && (sw.match(/echecs-v(\d+)/) || [])[1];
+    h += row("GitHub : app.js", av === "13", av ? "version " + av : "ancienne version (sans numéro)");
+    h += row("GitHub : sw.js", sv === "13" && sw.length > 500, sw ? (sw.length < 500 ? "fichier vide ou tronqué" : "version " + sv) : "introuvable");
+    h += row("GitHub : index.html", !!idx && idx.includes("fixv"), idx ? (idx.includes("fixv") ? "à jour" : "ancienne version") : "introuvable");
+    h += row("GitHub : js/backend.js", !!be && be.includes("isBook"), be ? (be.includes("isBook") ? "à jour" : "ancienne version") : "introuvable");
+    h += row("GitHub : js/book.js", !!bk, bk ? "présent" : "manquant (doit être dans le dossier js)");
+    const miss = [];
+    for (const f of FILES) { try { const r = await fetch(f + "?t=" + Date.now(), { method: "HEAD", cache: "no-store" }); if (!r.ok) miss.push(f); } catch (_) { miss.push(f); } }
+    h += row("Tous les fichiers présents", !miss.length, miss.length ? "manquants : " + miss.join(", ") : "");
+  } catch (e) { h += `<pre>${e}</pre>`; }
+  try {
+    const ks = await caches.keys(), regs = await navigator.serviceWorker.getRegistrations();
+    h += `<div class="row"><span>Sur ce téléphone<div class="dim">caches : ${ks.join(", ") || "aucun"} · service worker : ${regs.length}</div></span></div>`;
+  } catch (_) {}
+  out.innerHTML = h;
+})();
+document.getElementById("fix").onclick = async (e) => {
+  e.target.textContent = "Réparation…"; e.target.disabled = true;
+  try {
+    const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister()));
+    await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
+    await Promise.all(FILES.map((f) => fetch(f, { cache: "reload" }).catch(() => {})));   // rafraîchit aussi le cache du navigateur
+  } catch (_) {}
+  location.href = "./?r=" + Date.now();
+};
+</script></body></html>
