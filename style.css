@@ -334,7 +334,7 @@ select.bigselect:hover, select.bigselect:focus { border-color:var(--accent); out
   body.inpuzzle main .side, body.inpuzzle #tab-puzzle { display:contents; }
   body.inpuzzle .stage { order:1; }
   body.inpuzzle .pbar, body.inpuzzle #msg, body.inpuzzle #pz-ctrl-card { display:none; }
-  body.inpuzzle .coach { order:0; width:var(--bs); padding:8px 10px; }
+  body.inpuzzle .coach { order:0; width:var(--bs); padding:8px 10px; margin-top:3vh; }
   body.inpuzzle .coach .oppav { width:52px; height:52px; }
   body.inpuzzle .coach .bubble { font-size:.92rem; padding:8px 12px; }
   body.inpuzzle #pz-info-card { order:2; width:var(--bs); padding:10px 12px; gap:8px; }
@@ -409,3 +409,37 @@ select.bigselect:hover, select.bigselect:focus { border-color:var(--accent); out
   body.inpuzzle.pz-wrong #mpbar2 button { font-size:.72rem; }
 }
 @media (max-width: 1000px) { .mbar button.nv span { display:none; } .mbar button.nv .ic { width:34px; height:34px; } }
+
+/* ---------- Animations ---------- */
+.dying { position:absolute; inset:0; z-index:2; pointer-events:none; }
+.badge { animation:badgePop .32s cubic-bezier(.3,1.6,.5,1); }
+@keyframes badgePop { from { transform:scale(0); } to { transform:scale(1); } }
+.bump { animation:bump .28s ease-out; }
+@keyframes bump { 0% { transform:scale(.94); opacity:.5; } 60% { transform:scale(1.03); opacity:1; } 100% { transform:none; } }
+.board.solved, #board.solved { animation:solved .8s ease-out; }
+@keyframes solved { 0% { box-shadow:0 0 0 0 rgba(106,168,79,.0); } 25% { box-shadow:0 0 0 4px rgba(106,168,79,.95), 0 0 28px 6px rgba(106,168,79,.6); } 100% { box-shadow:0 0 0 0 rgba(106,168,79,0); } }
+.sq::before { transition:opacity .12s; }
+.pinfo > * { animation:fadeUp .3s ease-out both; }
+@keyframes fadeUp { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+.endmodal:not([hidden]) { animation:pop .28s cubic-bezier(.3,1.3,.5,1); }
+.sm { transition:background .15s, color .15s; }
+#ms-moves { scroll-behavior:smooth; }
+@media (max-width: 1000px) {
+  main.enter { animation:screenIn .26s cubic-bezier(.25,.8,.3,1); }
+  main.enter[data-dir="back"] { animation-name:screenBack; }
+  main.enter[data-dir="fade"] { animation-name:screenFade; }
+  @keyframes screenIn { from { opacity:0; transform:translateX(26px); } to { opacity:1; transform:none; } }
+  @keyframes screenBack { from { opacity:0; transform:translateX(-26px); } to { opacity:1; transform:none; } }
+  @keyframes screenFade { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+  .mbar button, .mhead button { transition:transform .1s, background .15s; }
+  .mbar button:active, .mhead button:active { transform:scale(.88); }
+  .mbar:not(:empty) { animation:barUp .25s ease-out; }
+  @keyframes barUp { from { transform:translateY(100%); } to { transform:none; } }
+  .msheet:not([hidden]) { animation:fadeIn .2s ease-out; }
+  .msheet:not([hidden]) .sheetbody { animation:sheetUp .26s cubic-bezier(.25,.8,.3,1); }
+  @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+  @keyframes sheetUp { from { transform:translateY(100%); } to { transform:none; } }
+  body.inpuzzle #pz-info-card { flex:1; justify-content:center; }
+  body.inpuzzle .pinfo { flex:0 0 auto; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }

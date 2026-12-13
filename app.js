@@ -8,6 +8,7 @@ const msg = (text, cls = "") => {
   const m = $("#msg"); m.textContent = text; m.className = "msg " + cls;
   const cb = $("#coach-bubble");
   if (cb && text && tab === "puzzle") {
+    restart(cb, "bump");
     $("#coach-text").textContent = text;
     if (cls === "good") $("#coach-title").innerHTML = '<span class="ic2 good">✓</span>Correct';
     if (cls === "bad") $("#coach-title").innerHTML = '<span class="ic2 bad">✕</span>Incorrect';
@@ -28,6 +29,7 @@ applyTheme();
 const BADGE = {
   win: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="#6aa84f"/><path d="M4.5 14.5l-1-7 3.5 3 3-5 3 5 3.5-3-1 7z" fill="#fff"/></svg>',
   lose: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="#d93025"/><path d="M6.5 6.5l7 7M13.5 6.5l-7 7" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  ok: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="#6aa84f"/><path d="M5.5 10.5l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   draw: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="#8a8680"/><path d="M5.5 7.8h9M5.5 12.2h9" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>',
 };
 
@@ -52,6 +54,10 @@ const pieceSvg = (p, cls = "pc") =>
   `<svg class="${cls}" viewBox="0 0 45 45"><use href="#${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}"/></svg>`;
 
 /* ---------- Plateau (clic + glisser-déposer) ---------- */
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const ANIM_MS = 190;
+function restart(el, cls) { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+
 class Board {
   constructor(root, onMove) {
     this.root = root; this.onMove = onMove;
@@ -102,8 +108,11 @@ class Board {
   }
   render() {
     const d = this.data; if (!d) return;
-    if (this.built !== this.orientation + "|" + settings.coords) this.build();
+    const rebuilt = this.built !== this.orientation + "|" + settings.coords;
+    if (rebuilt) this.build();
+    const prev = this.pieces || {};
     const pieces = this.pieces = parseFen(d.fen);
+    const slides = rebuilt || REDUCED || performance.now() < (this.skipUntil || 0) ? {} : this.diffMoves(prev, pieces);
     const dests = this.sel && settings.legal ? this.legalFrom(this.sel) : [];
     let kingSq = null;
     if (d.check) for (const [sq, p] of Object.entries(pieces))
@@ -119,8 +128,15 @@ class Board {
       if (dests.includes(sq)) cls += " dest" + (p ? " cap" : "") + (this.preMode ? " pre" : "");
       if (el._cls !== cls) { el.className = cls; el._cls = cls; }
       if (el._p !== p) {   // on ne touche à la pièce que si elle a changé
-        const old = el.querySelector(".piece"); if (old) old.remove();
-        if (p) el.insertAdjacentHTML("afterbegin", pieceSvg(p, "pc piece"));
+        const old = el.querySelector(".piece");
+        if (old && slides[sq] && el._p) {   // pièce capturée : elle s'efface sous la pièce qui arrive
+          old.classList.remove("piece"); old.classList.add("dying");
+          old.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(.55)" }], { duration: ANIM_MS, easing: "ease-in" }).onfinish = () => old.remove();
+        } else if (old) old.remove();
+        if (p) {
+          el.insertAdjacentHTML("afterbegin", pieceSvg(p, "pc piece"));
+          if (slides[sq]) this.slide(el.firstElementChild, slides[sq], sq);
+        }
         el._p = p;
       }
       const bd = this.badges[sq] || "";
@@ -132,6 +148,33 @@ class Board {
     }
     if (this.promo) this.showPromo();
     if (this.arrow) this.drawArrow();
+  }
+  xy(sq) {   // colonne / ligne affichées de la case
+    const white = this.orientation === "white", f = FILES.indexOf(sq[0]), r = +sq[1] - 1;
+    return [white ? f : 7 - f, white ? 7 - r : r];
+  }
+  diffMoves(prev, next) {   // { case d'arrivée: case de départ } pour animer le dernier coup (roque compris)
+    const to = [];
+    for (const sq in next) if (next[sq] !== prev[sq]) to.push(sq);
+    if (!to.length || to.length > 2) return {};
+    const out = {}, lf = this.last && this.last.slice(0, 2), lt = this.last && this.last.slice(2, 4);
+    for (const t of to) {
+      if (t === lt && prev[lf] && next[lf] !== prev[lf]) { out[t] = lf; continue; }   // coup normal ou promotion
+      let best = null, bd = 9;
+      for (const s in prev) {
+        if (prev[s] !== next[t] || next[s] === prev[s]) continue;
+        const [a, b] = this.xy(s), [c, d] = this.xy(t), dist = Math.max(Math.abs(a - c), Math.abs(b - d));
+        if (dist < bd) { bd = dist; best = s; }
+      }
+      if (best) out[t] = best;
+    }
+    return out;
+  }
+  slide(pc, from, to) {
+    const [a, b] = this.xy(from), [c, d] = this.xy(to);
+    pc.style.zIndex = 5;
+    pc.animate([{ transform: `translate(${(a - c) * 100}%,${(b - d) * 100}%)` }, { transform: "none" }],
+      { duration: ANIM_MS, easing: "cubic-bezier(.25,.8,.3,1)" }).onfinish = () => { pc.style.zIndex = ""; };
   }
   click(sq) {
     if (this.downSel === sq) { this.downSel = null; return; }   // la pièce vient d'être sélectionnée au toucher
@@ -191,6 +234,7 @@ class Board {
       ghost.remove(); this.downSel = null;
       const o = el.querySelector(".piece"); if (o) o.classList.remove("ghosted");
       this.suppress = true; setTimeout(() => { this.suppress = false; }, 0);
+      this.skipUntil = performance.now() + 250;   // pièce déjà posée au doigt : pas de glissement
       const t = document.elementFromPoint(ev.clientX, ev.clientY);
       const target = t && t.closest(".sq");
       if (ev.type !== "pointercancel" && target && target.dataset.sq !== sq) this.tryMove(sq, target.dataset.sq);
@@ -287,6 +331,12 @@ function layout() {
   document.body.classList.toggle("inpuzzle", tab === "puzzle");
   $("#mh-title").textContent = inG ? `Contre ${game.bot.name}` : "Problèmes";
   $("#mstrip").hidden = !inG;   // téléphone : choix du bot avant l'échiquier
+  const mode = inG ? "game" : tab === "puzzle" ? "puzzle" : "menu", key = mode + "|" + tab;
+  if (layout.key && layout.key !== key && !REDUCED) {   // transition d'écran
+    const back = mode === "menu" && layout.mode !== "menu", fwd = mode !== "menu" && layout.mode === "menu";
+    const m = $("#main"); m.dataset.dir = back ? "back" : fwd ? "fwd" : "fade"; restart(m, "enter");
+  }
+  layout.key = key; layout.mode = mode;
 }
 function showTab(t) {
   tab = t; window.scrollTo(0, 0);
@@ -641,7 +691,9 @@ const puzzle = {
     } else {
       this.view = Math.max(0, Math.min(h.length - 1, this.view));
       const e = h[this.view];
-      this.draw(e.d, { last: e.last, interactive: this.view === h.length - 1 && !this.finished && !this.busy });
+      const live = this.view === h.length - 1;
+      this.draw(e.d, { last: e.last, interactive: live && !this.finished && !this.busy,
+        badges: this.finished && live && e.last ? { [e.last.slice(2, 4)]: "ok" } : undefined });
     }
     const max = h.length - 1 + (w ? 1 : 0);
     document.querySelectorAll(".pprev").forEach((b) => (b.disabled = this.view <= 0));
@@ -741,6 +793,7 @@ const puzzle = {
   },
   async win() {
     this.finished = true; this.busy = false;
+    this.show(); restart($("#board"), "solved");
     let extra = "";
     if (!this.mistake) {
       const r = await api("/api/puzzle/finish", { id: this.p.id, solved: true });
