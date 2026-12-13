@@ -255,6 +255,8 @@ function layout() {
   $("#main").classList.toggle("setup", tab === "play" && !game.inGame);
   const inG = tab === "play" && game.inGame;
   document.body.classList.toggle("ingame", inG);
+  document.body.classList.toggle("inpuzzle", tab === "puzzle");
+  $("#mh-title").textContent = inG ? `Contre ${game.bot.name}` : "Problèmes";
   $("#mstrip").hidden = !inG;   // téléphone : choix du bot avant l'échiquier
 }
 function showTab(t) {
@@ -557,6 +559,22 @@ $("#copy-pgn").onclick = async () => {
 $("#ms-moves").onclick = (e) => { const t = e.target.closest(".sm"); if (t) game.go(+t.dataset.ply); };
 $("#ms-prev").onclick = () => game.go(game.view - 1);
 $("#ms-next").onclick = () => game.go(game.view + 1);
+function backToMenu() {   // flèche en haut à gauche
+  if (tab === "play" && game.inGame) {
+    if (!game.over && game.ucis.length > 0 && !confirm("Quitter la partie ? Elle sera sauvegardée.")) return;
+    game.leave().catch((e) => msg(e.message, "bad"));
+  } else showTab("play");
+}
+$("#mh-back").onclick = backToMenu;
+$("#mh-gear").onclick = () => openSettings();
+$("#mp-hint").onclick = () => $("#hint").click();
+$("#mp-skip").onclick = () => $(puzzle.finished ? "#next" : "#skip").click();
+$("#mp-opts").onclick = () => { $("#psheet").hidden = false; };
+const closePSheet = () => { $("#psheet").hidden = true; };
+$("#ps-close").onclick = closePSheet;
+$("#psheet").onclick = (e) => { if (e.target.id === "psheet") closePSheet(); };
+$("#ps-settings").onclick = () => { closePSheet(); openSettings(); };
+$("#ps-home").onclick = () => { closePSheet(); backToMenu(); };
 $("#m-resign").onclick = () => $("#resign").click();
 $("#m-hint").onclick = () => $("#hint-play").click();
 $("#m-undo").onclick = () => game.undo().catch((e) => msg(e.message, "bad"));
@@ -589,6 +607,9 @@ const puzzle = {
   redraw() { this.draw(this.state, { last: this.lastMove, interactive: !this.finished && !this.busy }); },
   renderInfo() {  // difficulté toujours visible ; nombre de coups masqué jusqu'au clic
     const el = $("#puzzle-info");
+    const sk = $("#mp-skip");   // barre du bas (téléphone) : « Passer » devient « Suivant » une fois résolu
+    sk.querySelector("span").textContent = this.finished ? "Suivant" : "Passer";
+    sk.classList.toggle("go", !!this.finished);
     if (this.finished) { el.innerHTML = ""; const t = document.createElement("div"); t.className = "pthemes"; t.textContent = "Thèmes : " + this.p.themes; el.append(t); return; }
     const n = this.p.n_user_moves;
     el.innerHTML = `<div class="chip"><span class="k">Difficulté</span><b>${this.p.rating}</b></div>` +

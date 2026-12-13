@@ -295,10 +295,10 @@ select.bigselect:hover, select.bigselect:focus { border-color:var(--accent); out
   .sm { font-weight:800; font-size:1.15rem; padding:6px 9px; border-radius:6px; color:#c8c4bd; cursor:pointer; }
   .sm.cur { background:rgba(255,255,255,.14); color:#fff; box-shadow:inset 0 -3px 0 var(--accent); }
 
-  body.ingame .sidebar { display:none; }
-  body.ingame main { min-height:100dvh; justify-content:center; gap:4px; padding-top:calc(6px + env(safe-area-inset-top));
+  body.ingame .sidebar, body.inpuzzle .sidebar { display:none; }
+  body.ingame main, body.inpuzzle main { min-height:100dvh; justify-content:center; gap:6px; padding-top:calc(54px + env(safe-area-inset-top));
     padding-bottom:calc(84px + env(safe-area-inset-bottom)); }
-  body.ingame .app { --bs:min(calc(100vw - 16px), calc(100dvh - 400px), 640px); }
+  body.ingame .app { --bs:min(calc(100vw - 16px), calc(100dvh - 440px), 640px); }
   body.ingame main .side { order:-1; }
   body.ingame #play-game .movecard, body.ingame #play-game .subtools { display:none; }
   body.ingame #play-game .oppcard { padding:8px 10px; }
@@ -309,7 +309,7 @@ select.bigselect:hover, select.bigselect:focus { border-color:var(--accent); out
 
   .mbar { display:none; position:fixed; left:0; right:0; bottom:0; z-index:60; background:var(--side); border-top:1px solid var(--line);
     padding:6px 8px calc(6px + env(safe-area-inset-bottom)); justify-content:space-around; }
-  body.ingame .mbar { display:flex; }
+  body.ingame #mbar, body.inpuzzle #mpbar { display:flex; }
   .mbar button { flex:1; background:none; border:0; color:#cfcac2; display:flex; flex-direction:column; align-items:center; gap:3px;
     font-weight:700; font-size:.78rem; padding:6px 2px; border-radius:8px; }
   .mbar button:active { background:rgba(255,255,255,.08); }
@@ -319,4 +319,33 @@ select.bigselect:hover, select.bigselect:focus { border-color:var(--accent); out
   .msheet:not([hidden]) { display:flex; position:fixed; inset:0; z-index:90; background:rgba(0,0,0,.5); align-items:flex-end; }
   .sheetbody { width:100%; background:var(--side); border-radius:16px 16px 0 0; padding:14px 14px calc(14px + env(safe-area-inset-bottom));
     display:flex; flex-direction:column; gap:8px; }
+}
+
+/* ---------- Téléphone : en-tête avec flèche retour + écran des problèmes ---------- */
+.mhead { display:none; }
+@media (max-width: 1000px) {
+  body.ingame .mhead, body.inpuzzle .mhead { display:flex; position:fixed; top:0; left:0; right:0; z-index:55; align-items:center;
+    height:calc(48px + env(safe-area-inset-top)); padding:env(safe-area-inset-top) 6px 0; background:linear-gradient(var(--bg) 70%, transparent); }
+  .mhead button { width:46px; height:44px; background:none; border:0; color:#cfcac2; display:flex; align-items:center; justify-content:center; }
+  .mhead .ic { width:26px; height:26px; stroke-width:2.4; }
+  .mhtitle { flex:1; text-align:center; font-weight:800; font-size:1.1rem; }
+
+  body.inpuzzle .app { --bs:min(calc(100vw - 16px), calc(100dvh - 470px), 640px); }
+  body.inpuzzle main .side, body.inpuzzle #tab-puzzle { display:contents; }
+  body.inpuzzle .stage { order:1; }
+  body.inpuzzle .pbar, body.inpuzzle #msg, body.inpuzzle #pz-ctrl-card { display:none; }
+  body.inpuzzle .coach { order:0; width:var(--bs); padding:8px 10px; }
+  body.inpuzzle .coach .oppav { width:52px; height:52px; }
+  body.inpuzzle .coach .bubble { font-size:.92rem; padding:8px 12px; }
+  body.inpuzzle #pz-info-card { order:2; width:var(--bs); padding:10px 12px; gap:8px; }
+  body.inpuzzle #pz-info-card .card-title { display:none; }
+  body.inpuzzle #puzzle-rating { font-size:1.15rem; }
+  body.inpuzzle #pz-info-card .field { flex-direction:row; align-items:center; gap:10px; }
+  body.inpuzzle #pz-info-card .field-label { white-space:nowrap; font-size:.95rem; }
+  body.inpuzzle #pz-info-card .field-label .ic { display:none; }
+  body.inpuzzle #pz-info-card select.bigselect { flex:1; min-width:0; padding:9px 12px; font-size:1rem; }
+  body.inpuzzle .chip { padding:5px 12px; min-width:84px; }
+  body.inpuzzle .chip b { font-size:1.1rem; }
+  body.inpuzzle .reveal { padding:5px 12px; font-size:.88rem; }
+  .mbar button.go { color:#9bd36e; }
 }
