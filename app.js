@@ -54,6 +54,8 @@ const pieceSvg = (p, cls = "pc") =>
   `<svg class="${cls}" viewBox="0 0 45 45"><use href="#${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}"/></svg>`;
 
 /* ---------- Plateau (clic + glisser-déposer) ---------- */
+const APP_VERSION = 13;
+window.APP_VERSION = APP_VERSION;
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ANIM_MS = 190;
 function restart(el, cls) { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
@@ -77,7 +79,7 @@ class Board {
   }
   set(data, opts = {}) {
     this.data = data; this.last = opts.last || null; this.sel = null; this.promo = null;
-    this.arrow = opts.arrow || null; this.interactive = !!opts.interactive; this.badges = opts.badges || {};
+    this.arrow = opts.arrow || null; this.interactive = !!opts.interactive; this.badges = opts.badges || {}; this.tint = opts.tint || null;
     this.pre = opts.premove || null; this.preMode = !!opts.preMode; this.preDests = opts.preDests || {}; this.userColor = opts.userColor || "white";
     if (opts.orientation) this.orientation = opts.orientation;
     this.render();
@@ -123,6 +125,9 @@ class Board {
       let cls = el._base;
       if (settings.lastMove && this.last && (this.last.slice(0, 2) === sq || this.last.slice(2, 4) === sq)) cls += " last";
       if (this.sel === sq) cls += " sel";
+      const tn = this.tint && this.tint.sqs.includes(sq) ? this.tint.color : "";
+      if (tn) cls += " tint";
+      if (el._tn !== tn) { el.style.setProperty("--tint", tn || "transparent"); el._tn = tn; }
       if (this.pre && (this.pre.from === sq || this.pre.to === sq)) cls += " premove";
       if (sq === kingSq) cls += " check";
       if (dests.includes(sq)) cls += " dest" + (p ? " cap" : "") + (this.preMode ? " pre" : "");
@@ -902,7 +907,9 @@ const analysis = {
     let pos = d.positions[p], last = m ? m.uci : null, arrow = null, evalIdx = p;
     if (this.showBest && m && m.best_uci) { pos = d.positions[p - 1]; last = null; arrow = m.best_uci; evalIdx = p - 1; }
     board.set({ fen: pos.fen, turn: pos.turn, check: pos.check, legal: [] },
-              { last, arrow, orientation: this.orient, badges: m && m.cls && !(this.showBest && m.best_uci) ? { [m.uci.slice(2, 4)]: m.cls } : {} });
+              { last, arrow, orientation: this.orient,
+                badges: m && m.cls && !(this.showBest && m.best_uci) ? { [m.uci.slice(2, 4)]: m.cls } : {},
+                tint: m && m.cls && last ? { sqs: [m.uci.slice(0, 2), m.uci.slice(2, 4)], color: CLSDEF[m.cls][3] } : null });
     const tag = (c) => (c === d.user_color ? "toi" : "");
     setBars(this.orient, { white: [d.white, tag("white")], black: [d.black, tag("black")] }, pos.fen);
     const cp = d.evals[evalIdx];
@@ -950,6 +957,7 @@ $("#games").onclick = async (e) => {
 $("#an-moves").onclick = (e) => { const t = e.target.closest(".mv"); if (t) analysis.go(+t.dataset.ply); };
 $("#an-back").onclick = () => analysis.back();
 function closeSum() { document.body.classList.remove("sumopen"); $("#an-sumbg").hidden = true; }
+const verEl = $("#app-version"); if (verEl) verEl.textContent = "Version de l'appli : " + APP_VERSION;
 $("#ma-sum").onclick = () => { document.body.classList.add("sumopen"); $("#an-sumbg").hidden = false; };
 $("#an-sumbg").onclick = closeSum;
 $("#ma-flip").onclick = () => $("#an-flip").click();

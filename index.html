@@ -280,6 +280,7 @@
     <label class="switch"><span>Thème du plateau</span>
       <select data-set="theme"><option value="green">Vert</option><option value="brown">Bois</option><option value="blue">Bleu</option></select>
     </label>
+      <div id="app-version" class="small" style="margin-top:10px;text-align:center"></div>
   </div>
 </div>
 <div id="anbusy" class="anbusy" hidden>
@@ -343,6 +344,21 @@
 </div>
 <script>window.backendReady = import("./js/backend.js");</script>
 <script src="app.js"></script>
+<script>
+// Garde-fou : si les fichiers de l'appli ne sont pas tous de la même version, on vide le cache et on recharge.
+addEventListener("load", async () => {
+  try {
+    const ks = await caches.keys(), want = "echecs-v" + window.APP_VERSION, flag = "fixv" + window.APP_VERSION;
+    if (ks.length && !ks.includes(want) && !sessionStorage.getItem(flag)) {
+      sessionStorage.setItem(flag, "1");
+      await Promise.all(ks.map((k) => caches.delete(k)));
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+      location.reload();
+    }
+  } catch (_) {}
+});
+</script>
 <script>
 if ("serviceWorker" in navigator) {
   const had = !!navigator.serviceWorker.controller;   // une version était déjà installée
