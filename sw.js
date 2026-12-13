@@ -1,6 +1,7 @@
 // Service worker : l'appli fonctionne hors ligne. Les fichiers sont servis depuis le cache,
 // et mis à jour en arrière-plan (la nouvelle version s'affiche au lancement suivant).
-const CACHE = "echecs-v2";
+// Les fichiers sont toujours re-téléchargés « frais » (cache: "reload" / "no-cache") pour que les mises à jour arrivent vite.
+const CACHE = "echecs-v3";
 const FILES = [
   "./", "index.html", "style.css", "app.js", "pieces.svg", "manifest.webmanifest",
   "js/backend.js", "js/engine.js", "js/rules.js", "js/store.js",
@@ -9,7 +10,7 @@ const FILES = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
@@ -22,7 +23,7 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
   e.respondWith(caches.open(CACHE).then(async (cache) => {
     const hit = await cache.match(req, { ignoreSearch: true });
-    const net = fetch(req).then((res) => { if (res.ok) cache.put(req, res.clone()); return res; }).catch(() => null);
+    const net = fetch(req.url, { cache: "no-cache" }).then((res) => { if (res.ok) cache.put(req, res.clone()); return res; }).catch(() => null);
     return hit || (await net) || new Response("Hors ligne", { status: 503 });
   }));
 });

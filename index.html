@@ -280,6 +280,6 @@
 </div>
 <script>window.backendReady = import("./js/backend.js");</script>
 <script src="app.js"></script>
-<script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
+<script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}));</script>
 </body>
 </html>
