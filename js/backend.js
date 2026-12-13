@@ -140,7 +140,8 @@ function buildPayload(pgn, evals, userColor, engineLabel) {
     if (cls === "best" || cls === "excellent") {
       // sacrifice de matériel qui ne coûte rien : brillant
       const reply = evals[i + 1] && evals[i + 1][1];
-      if (reply && loss < 2 && w1 >= 45 && w0 < 85 && !m.promotion) {
+      // vrai sacrifice : la pièce qui vient de jouer (pas le roi, pas un roque) se fait prendre, pour un gain net d'au moins 3 points perdus
+      if (reply && loss < 2 && w1 >= 45 && w0 < 85 && !m.promotion && m.piece !== "k" && reply.slice(2, 4) === m.to) {
         try {
           const ch2 = new Chess(m.after);
           ch2.move({ from: reply.slice(0, 2), to: reply.slice(2, 4), promotion: reply[4] });
@@ -154,7 +155,8 @@ function buildPayload(pgn, evals, userColor, engineLabel) {
         if (w0 - w2 >= 0 && w1 - w2 >= 25 && w1 >= 40 && w1 < 97) cls = "great";
       }
     }
-    if ((cls === "inaccuracy" || cls === "mistake") && prevLoss >= 8 && w0 >= 60) cls = "miss";
+    // gain manqué : l'adversaire vient de se tromper, tu avais l'avantage et tu le laisses filer (sans te retrouver perdu)
+    if (["inaccuracy", "mistake", "blunder"].includes(cls) && prevLoss >= 8 && w0 >= 60 && (cls !== "blunder" || w1 >= 35)) cls = "miss";
     if (isBook(sans, i) && !["brilliant", "blunder", "mistake", "miss"].includes(cls) && loss < 10) cls = "book";
     moves.push({ san: m.san, uci: uciOf(m), color: whiteMoved ? "white" : "black", cls,
              loss: round1(loss), acc: round1(moveAccuracy(loss)), best_uci: isBest ? null : bestUci, best_san: bestSan });
