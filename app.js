@@ -623,7 +623,7 @@ $("#resign").onclick = () => game.resign().catch((e) => msg(e.message, "bad"));
 
 /* ---------- Problèmes ---------- */
 const puzzle = {
-  p: null, ply: 1, mistake: false, reveal: false, wrong: null, finished: false, busy: false, state: null, lastMove: null,
+  p: null, ply: 1, mistake: false, reveal: false, wrong: null, hist: [], view: 0, finished: false, busy: false, state: null, lastMove: null,
   names() {
     const o = this.p.orientation, opp = o === "white" ? "black" : "white";
     return { [o]: ["Toi", `Niveau ${this.p.user_rating}`], [opp]: ["Problème", `Difficulté ${this.p.rating}`] };
@@ -632,7 +632,28 @@ const puzzle = {
     board.set(d, { orientation: this.p.orientation, ...opts });
     setBars(this.p.orientation, this.names(), d.fen);
   },
-  redraw() { this.draw(this.state, { last: this.lastMove, interactive: !this.finished && !this.busy && !this.wrong }); },
+  redraw() { this.view = this.hist.length - 1; this.show(); },
+  show() {   // affiche la position « view » de l'historique (la dernière est jouable)
+    const h = this.hist, w = this.wrong;
+    if (!h.length) return;
+    if (w && this.view === h.length) {
+      this.draw(w.after, { last: w.uci, premove: { from: w.uci.slice(0, 2), to: w.uci.slice(2, 4) }, badges: { [w.uci.slice(2, 4)]: "lose" } });
+    } else {
+      this.view = Math.max(0, Math.min(h.length - 1, this.view));
+      const e = h[this.view];
+      this.draw(e.d, { last: e.last, interactive: this.view === h.length - 1 && !this.finished && !this.busy });
+    }
+    const max = h.length - 1 + (w ? 1 : 0);
+    document.querySelectorAll(".pprev").forEach((b) => (b.disabled = this.view <= 0));
+    document.querySelectorAll(".pnext").forEach((b) => (b.disabled = this.view >= max));
+  },
+  go(v) {   // flèches ‹ › : revoir les coups, y compris le premier coup de l'adversaire
+    if (this.busy || !this.p) return;
+    const h = this.hist, w = this.wrong, max = h.length - 1 + (w ? 1 : 0);
+    this.view = Math.max(0, Math.min(max, v)); this.show();
+    if (w && this.view === h.length) msg("Ce n'est pas le meilleur coup.", "bad");
+    else if (w && this.view === h.length - 1) { this.setTrait(); msg("Essaie un autre coup."); }
+  },
   setTrait() {
     const o = this.p.orientation;
     $("#coach-title").innerHTML = `<span class="tsq ${o}"></span>Trait aux ${o === "white" ? "Blancs" : "Noirs"}`;
@@ -649,6 +670,7 @@ const puzzle = {
       const h = await api("/api/puzzle/hint", { id: this.p.id, ply: this.ply });
       const pl = await api("/api/play", { fen: this.state.fen, uci: h.uci });
       await this.fail();
+      this.view = this.hist.length - 1;
       this.draw(this.state, { last: this.lastMove, arrow: h.uci });
       msg(`Solution : ${pl.san}`);
     } finally { this.busy = false; }
@@ -668,44 +690,48 @@ const puzzle = {
   },
   resume() { if (this.p) this.redraw(); else this.load(); },
   async load() {
-    $("#next").hidden = true; this.finished = false; this.mistake = false; this.busy = true; this.reveal = false; this.wrong = null; this.syncWrong();
+    $("#next").hidden = true; this.finished = false; this.mistake = false; this.busy = true; this.reveal = false; this.wrong = null; this.syncWrong(); this.hist = [];
     try {
       const p = await api("/api/puzzle/next?theme=" + encodeURIComponent($("#theme").value));
       this.p = p; this.ply = 1;
       $("#puzzle-rating").textContent = `Ton niveau : ${p.user_rating}`;
       this.renderInfo();
       const before = await api("/api/state", { fen: p.start_fen });  // avant le coup de l'adversaire
-      this.draw(before); msg("");
+      this.hist = [{ d: before, last: null }]; this.view = 0; this.show(); msg("");
       await sleep(600);
       this.state = p; this.lastMove = p.opp_move; this.busy = false;
+      this.hist.push({ d: p, last: p.opp_move });
       this.redraw();
       this.setTrait();
       msg("Trouve le meilleur coup.");
     } catch (e) { msg(e.message, "bad"); this.busy = false; }
   },
   async onMove(uci) {
-    if (this.busy || this.finished || this.wrong) return;
+    if (this.busy || this.finished || this.view !== this.hist.length - 1) return;
     this.busy = true;
     try {
       const r = await api("/api/puzzle/move", { id: this.p.id, ply: this.ply, uci });
       if (!r.correct) {   // le mauvais coup reste affiché en rouge, avec « Réessayer »
         const after = await api("/api/play", { fen: this.state.fen, uci });
-        this.wrong = { uci, expected: r.expected };
-        this.draw(after, { last: uci, premove: { from: uci.slice(0, 2), to: uci.slice(2, 4) }, badges: { [uci.slice(2, 4)]: "lose" } });
+        this.wrong = { uci, expected: r.expected, after };
+        this.view = this.hist.length; this.show();
         this.syncWrong();
         msg("Ce n'est pas le meilleur coup.", "bad");
         await this.fail();
       } else if (r.done) {
-        this.draw(r, { last: uci }); await this.win(); return;
+        this.hist.push({ d: r, last: uci }); this.view = this.hist.length - 1; this.state = r; this.show(); await this.win(); return;
       } else {
+        if (this.wrong) { this.wrong = null; this.syncWrong(); }
         this.draw(r.after_move, { last: uci });
+        this.hist.push({ d: r.after_move, last: uci });
         await sleep(450);
+        this.hist.push({ d: r, last: r.reply });
         this.state = r; this.ply = r.next_ply; this.lastMove = r.reply;
         msg("Bien joué, continue !", "good");
       }
     } catch (e) { msg(e.message, "bad"); }
     this.busy = false;
-    if (!this.wrong) this.redraw();
+    if (!this.wrong || this.view === this.hist.length - 1) this.redraw(); else this.show();
   },
   async fail() {
     if (this.mistake) return;
@@ -737,6 +763,8 @@ const puzzle = {
     this.load();
   },
 };
+document.querySelectorAll(".pprev").forEach((b) => (b.onclick = () => puzzle.go(puzzle.view - 1)));
+document.querySelectorAll(".pnext").forEach((b) => (b.onclick = () => puzzle.go(puzzle.view + 1)));
 $("#retry").onclick = () => puzzle.retry();
 $("#mp-retry").onclick = () => puzzle.retry();
 $("#mp-sol").onclick = () => puzzle.solution().catch((e) => msg(e.message, "bad"));

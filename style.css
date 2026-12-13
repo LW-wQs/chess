@@ -402,3 +402,10 @@ select.bigselect:hover, select.bigselect:focus { border-color:var(--accent); out
   body.inpuzzle .reveal .ic { width:18px; height:18px; }
   body.inpuzzle .pthemes { font-size:.8rem; }
 }
+
+@media (max-width: 1000px) {
+  .mbar button.nv { flex:.8; }
+  .mbar button.nv:disabled { opacity:.3; }
+  body.inpuzzle.pz-wrong #mpbar2 button { font-size:.72rem; }
+}
+@media (max-width: 1000px) { .mbar button.nv span { display:none; } .mbar button.nv .ic { width:34px; height:34px; } }
