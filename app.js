@@ -299,15 +299,31 @@ function setBars(orientation, names, fen) {  // names = { white: [nom, sous-titr
 }
 
 /* ---------- Liste de coups ---------- */
-const CLS = {
-  best: ["Meilleur coup", ""], good: ["Bon coup", ""], inaccuracy: ["Imprécision", "?!"],
-  mistake: ["Erreur", "?"], blunder: ["Gaffe", "??"],
+// Classification des coups, comme sur chess.com : [nom, suffixe, « X est … », couleur, pictogramme]
+const THUMB = "M2 21h4V10H2v11zM22 11c0-1.1-.9-2-2-2h-5.3l.8-3.8v-.3c0-.4-.2-.8-.4-1L14 3 8 9v10c0 1.1.9 2 2 2h8c.8 0 1.4-.5 1.8-1.2l2.9-6.6c.2-.3.3-.6.3-1V11z";
+const glyph = (t, size = 11) => `<text x="10" y="${size === 11 ? 14.2 : 13.6}" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif" font-weight="900" font-size="${size}" fill="#fff">${t}</text>`;
+const CIRC = (col, inner) => `<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="${col}"/>${inner}</svg>`;
+const CLSDEF = {
+  brilliant: ["Brillant", "!!", "brillant", "#26c2a3", glyph("!!", 11)],
+  great: ["Génial", "!", "génial", "#749bbf", glyph("!", 13)],
+  best: ["Meilleur coup", "", "le meilleur coup", "#81b64c", '<path d="M10 3.6l1.9 4 4.4.5-3.3 3 .9 4.3L10 13.1l-3.9 2.3.9-4.3-3.3-3 4.4-.5z" fill="#fff"/>'],
+  excellent: ["Excellent", "", "un excellent coup", "#96bc4b", `<g transform="translate(3.6 3.4) scale(.55)"><path d="${THUMB}" fill="#fff"/></g>`],
+  good: ["Bon coup", "", "un bon coup", "#759b5f", '<path d="M5.4 10.4l3 3 6-6.4" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'],
+  book: ["Coup du livre", "", "un coup du livre", "#a88865", '<path d="M10 6.2c-1.3-.9-3-1.2-4.8-1v8.4c1.8-.2 3.5.1 4.8 1 1.3-.9 3-1.2 4.8-1V5.2c-1.8-.2-3.5.1-4.8 1zM10 6.2v8.4" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>'],
+  inaccuracy: ["Coup douteux", "?!", "un coup douteux", "#f7c631", glyph("?!", 10.5)],
+  mistake: ["Erreur", "?", "une erreur", "#ffa459", glyph("?", 13)],
+  miss: ["Gain manqué", "", "un gain manqué", "#ff7769", '<path d="M6.3 6.3l7.4 7.4M13.7 6.3l-7.4 7.4" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>'],
+  blunder: ["Gaffe", "??", "une gaffe", "#ca3431", glyph("??", 11)],
 };
+const CLS = Object.fromEntries(Object.entries(CLSDEF).map(([k, v]) => [k, [v[0], v[1], v[2], v[3]]]));
+const clsIcon = (k) => CIRC(CLSDEF[k][3], CLSDEF[k][4]);
+for (const k in CLSDEF) BADGE[k] = clsIcon(k);
+const ICONED = new Set(["brilliant", "great", "inaccuracy", "mistake", "miss", "blunder", "book"]);
 function renderMoveList(el, items, cur) {
   if (!items.length) { el.innerHTML = '<div class="empty">Les coups apparaîtront ici.</div>'; return; }
   const cell = (i) => {
     const m = items[i];
-    return `<span class="mv ${m.cls || ""}${i + 1 === cur ? " cur" : ""}" data-ply="${i + 1}">${esc(m.san)}${m.cls ? CLS[m.cls][1] : ""}</span>`;
+    return `<span class="mv ${m.cls || ""}${i + 1 === cur ? " cur" : ""}" data-ply="${i + 1}">${m.cls && ICONED.has(m.cls) ? `<i class="ci">${BADGE[m.cls]}</i>` : ""}${esc(m.san)}</span>`;
   };
   let html = "";
   for (let i = 0; i < items.length; i += 2)
@@ -886,7 +902,7 @@ const analysis = {
     let pos = d.positions[p], last = m ? m.uci : null, arrow = null, evalIdx = p;
     if (this.showBest && m && m.best_uci) { pos = d.positions[p - 1]; last = null; arrow = m.best_uci; evalIdx = p - 1; }
     board.set({ fen: pos.fen, turn: pos.turn, check: pos.check, legal: [] },
-              { last, arrow, orientation: this.orient });
+              { last, arrow, orientation: this.orient, badges: m && m.cls && !(this.showBest && m.best_uci) ? { [m.uci.slice(2, 4)]: m.cls } : {} });
     const tag = (c) => (c === d.user_color ? "toi" : "");
     setBars(this.orient, { white: [d.white, tag("white")], black: [d.black, tag("black")] }, pos.fen);
     const cp = d.evals[evalIdx];
@@ -896,7 +912,7 @@ const analysis = {
     let html = "Position de départ.";
     if (m) {
       const label = `${Math.floor((p - 1) / 2) + 1}${(p - 1) % 2 === 0 ? "." : "..."} ${esc(m.san)}`;
-      html = `<b>${label}</b> — ${CLS[m.cls][0]}` + (m.loss >= 5 ? ` (−${Math.round(m.loss)} % de chances)` : "");
+      html = `<i class="ci big">${BADGE[m.cls]}</i><b>${label}</b> est ${CLS[m.cls][2]}` + (m.loss >= 5 ? ` <span class="dim">(−${Math.round(m.loss)} % de chances)</span>` : "");
       if (m.best_san && !["best", "good"].includes(m.cls))
         html += `<br>Meilleur coup : <b>${esc(m.best_san)}</b> <button id="an-showbest">${this.showBest ? "Revenir" : "Voir sur le plateau"}</button>`;
     }
@@ -914,9 +930,8 @@ const analysis = {
     $("#an-summary").innerHTML = `<table>
       <tr><td></td><td><b>Toi</b></td><td><b>Adversaire</b></td></tr>
       ${row("Précision", (x) => (x.accuracy != null ? x.accuracy + " %" : "—"))}
-      ${row("Gaffes", (x) => x.counts.blunder)}
-      ${row("Erreurs", (x) => x.counts.mistake)}
-      ${row("Imprécisions", (x) => x.counts.inaccuracy)}</table>` +
+      ${[["brilliant", "Brillants"], ["great", "Géniaux"], ["best", "Meilleurs"], ["book", "Livre"], ["inaccuracy", "Douteux"], ["mistake", "Erreurs"], ["miss", "Gains manqués"], ["blunder", "Gaffes"]]
+        .map(([k, n]) => row(`<i class="ci">${BADGE[k]}</i>${n}`, (x) => x.counts[k] || 0)).join("")}</table>` +
       (s.key ? `<button id="an-key" class="btn">Aller à ton pire coup (${esc(s.key.san)}, −${Math.round(s.key.loss)} %)</button>` : "") +
       (d.engine_weak ? '<div class="warn">⚠ Analyse faite avec le moteur de secours : peu fiable. Installe Stockfish pour une vraie analyse.</div>' : "");
     const k = $("#an-key"); if (k) k.onclick = () => { this.go(s.key.ply); closeSum(); };
