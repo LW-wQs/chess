@@ -47,6 +47,8 @@
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>
   <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A9.6 9.6 0 0 1 12 5c6 0 9.5 7 9.5 7a16 16 0 0 1-3.1 4M6.6 6.6C4 8.3 2.5 12 2.5 12S6 19 12 19c1.6 0 3-.4 4.2-1"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 5l-7 7 7 7"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1.1.9-1.1 1.7M12 17h.01"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
   <symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 5l9 7-9 7zM18 5v14"/></symbol>
@@ -168,6 +170,7 @@
         <div id="pz-ctrl-card" class="card">
           <div class="ctrlbar noborder">
             <button id="hint" class="btn"><svg class="ic"><use href="#i-bulb"/></svg>Indice</button>
+            <button id="retry" class="btn danger" hidden>Réessayer</button>
             <button id="skip" class="btn"><svg class="ic"><use href="#i-skip"/></svg>Passer</button>
             <span class="grow"></span>
             <button id="next" class="btn primary" hidden>Problème suivant</button>
@@ -289,6 +292,11 @@
   <button id="mp-opts"><svg class="ic"><use href="#i-menu"/></svg><span>Options</span></button>
   <button id="mp-hint"><svg class="ic"><use href="#i-bulb"/></svg><span>Indice</span></button>
   <button id="mp-skip"><svg class="ic"><use href="#i-skip"/></svg><span>Passer</span></button>
+</div>
+<div id="mpbar2" class="mbar">
+  <button id="mp-sol"><svg class="ic"><use href="#i-help"/></svg><span>Solution</span></button>
+  <button id="mp-next"><svg class="ic"><use href="#i-arrow"/></svg><span>Suivant</span></button>
+  <button id="mp-retry" class="retry"><svg class="ic"><use href="#i-undo"/></svg><span>Réessayer</span></button>
 </div>
 <div id="psheet" class="msheet" hidden>
   <div class="sheetbody">

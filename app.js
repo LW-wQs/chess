@@ -7,7 +7,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const msg = (text, cls = "") => {
   const m = $("#msg"); m.textContent = text; m.className = "msg " + cls;
   const cb = $("#coach-bubble");
-  if (cb && text && tab === "puzzle") $("#coach-text").textContent = text;
+  if (cb && text && tab === "puzzle") {
+    $("#coach-text").textContent = text;
+    if (cls === "good") $("#coach-title").innerHTML = '<span class="ic2 good">✓</span>Correct';
+    if (cls === "bad") $("#coach-title").innerHTML = '<span class="ic2 bad">✕</span>Incorrect';
+  }
 };
 
 /* ---------- Réglages (sauvegardés dans le navigateur) ---------- */
@@ -134,7 +138,7 @@ class Board {
     if (!this.interactive || !this.data) return;
     if (this.sel && this.sel !== sq && this.legalFrom(this.sel).includes(sq)) return this.tryMove(this.sel, sq);
     const wasSel = this.sel;
-    this.sel = this.movable(sq) && this.sel !== sq ? sq : null;
+    this.sel = this.mine(this.pieces[sq]) && this.sel !== sq ? sq : null;   // même une pièce bloquée peut être sélectionnée
     if (this.preMode && this.pre && !this.sel && !wasSel && this.onPremoveCancel) return this.onPremoveCancel();
     this.render();
   }
@@ -158,11 +162,12 @@ class Board {
     if (!this.interactive || e.button > 0) return;
     const el = e.target.closest(".sq"); if (!el) return;
     const sq = el.dataset.sq;
-    if (!this.movable(sq)) return;
+    if (!this.mine(this.pieces[sq])) return;
     if (this.sel && this.sel !== sq && this.legalFrom(this.sel).includes(sq)) return;   // case d'arrivée : géré par le clic
     try { el.releasePointerCapture(e.pointerId); } catch (_) {}
     const p = this.pieces[sq], sx = e.clientX, sy = e.clientY;
     if (this.sel !== sq) { this.sel = sq; this.downSel = sq; this.render(); }   // réaction immédiate au toucher
+    if (!this.legalFrom(sq).length) return;   // pièce bloquée : sélection seulement, pas de glisser
     let ghost = null, size = this.root.clientWidth / 8;
     const place = (x, y) => { ghost.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%) scale(1.12)`; };
     const move = (ev) => {
@@ -585,7 +590,6 @@ $("#ms-prev").onclick = () => game.go(game.view - 1);
 $("#ms-next").onclick = () => game.go(game.view + 1);
 function backToMenu() {   // flèche en haut à gauche
   if (tab === "play" && game.inGame) {
-    if (!game.over && game.ucis.length > 0 && !confirm("Quitter la partie ? Elle sera sauvegardée.")) return;
     game.leave().catch((e) => msg(e.message, "bad"));
   } else showTab("play");
 }
@@ -619,7 +623,7 @@ $("#resign").onclick = () => game.resign().catch((e) => msg(e.message, "bad"));
 
 /* ---------- Problèmes ---------- */
 const puzzle = {
-  p: null, ply: 1, mistake: false, reveal: false, finished: false, busy: false, state: null, lastMove: null,
+  p: null, ply: 1, mistake: false, reveal: false, wrong: null, finished: false, busy: false, state: null, lastMove: null,
   names() {
     const o = this.p.orientation, opp = o === "white" ? "black" : "white";
     return { [o]: ["Toi", `Niveau ${this.p.user_rating}`], [opp]: ["Problème", `Difficulté ${this.p.rating}`] };
@@ -628,7 +632,27 @@ const puzzle = {
     board.set(d, { orientation: this.p.orientation, ...opts });
     setBars(this.p.orientation, this.names(), d.fen);
   },
-  redraw() { this.draw(this.state, { last: this.lastMove, interactive: !this.finished && !this.busy }); },
+  redraw() { this.draw(this.state, { last: this.lastMove, interactive: !this.finished && !this.busy && !this.wrong }); },
+  setTrait() {
+    const o = this.p.orientation;
+    $("#coach-title").innerHTML = `<span class="tsq ${o}"></span>Trait aux ${o === "white" ? "Blancs" : "Noirs"}`;
+  },
+  syncWrong() { document.body.classList.toggle("pz-wrong", !!this.wrong); $("#retry").hidden = !this.wrong; },
+  retry() {   // recommence depuis la position avant l'erreur
+    if (!this.wrong) return;
+    this.wrong = null; this.syncWrong(); this.redraw(); this.setTrait(); msg("Trouve le meilleur coup.");
+  },
+  async solution() {
+    if (!this.p || this.finished || this.busy) return;
+    this.busy = true;
+    try {
+      const h = await api("/api/puzzle/hint", { id: this.p.id, ply: this.ply });
+      const pl = await api("/api/play", { fen: this.state.fen, uci: h.uci });
+      await this.fail();
+      this.draw(this.state, { last: this.lastMove, arrow: h.uci });
+      msg(`Solution : ${pl.san}`);
+    } finally { this.busy = false; }
+  },
   renderInfo() {  // difficulté toujours visible ; nombre de coups masqué jusqu'au clic
     const el = $("#puzzle-info");
     const sk = $("#mp-skip");   // barre du bas (téléphone) : « Passer » devient « Suivant » une fois résolu
@@ -644,7 +668,7 @@ const puzzle = {
   },
   resume() { if (this.p) this.redraw(); else this.load(); },
   async load() {
-    $("#next").hidden = true; this.finished = false; this.mistake = false; this.busy = true; this.reveal = false;
+    $("#next").hidden = true; this.finished = false; this.mistake = false; this.busy = true; this.reveal = false; this.wrong = null; this.syncWrong();
     try {
       const p = await api("/api/puzzle/next?theme=" + encodeURIComponent($("#theme").value));
       this.p = p; this.ply = 1;
@@ -655,17 +679,21 @@ const puzzle = {
       await sleep(600);
       this.state = p; this.lastMove = p.opp_move; this.busy = false;
       this.redraw();
-      $("#coach-title").innerHTML = `<span class="tsq ${p.orientation}"></span>Trait aux ${p.orientation === "white" ? "Blancs" : "Noirs"}`;
+      this.setTrait();
       msg("Trouve le meilleur coup.");
     } catch (e) { msg(e.message, "bad"); this.busy = false; }
   },
   async onMove(uci) {
-    if (this.busy || this.finished) return;
+    if (this.busy || this.finished || this.wrong) return;
     this.busy = true;
     try {
       const r = await api("/api/puzzle/move", { id: this.p.id, ply: this.ply, uci });
-      if (!r.correct) {
-        msg("Ce n'est pas le bon coup, essaie encore.", "bad");
+      if (!r.correct) {   // le mauvais coup reste affiché en rouge, avec « Réessayer »
+        const after = await api("/api/play", { fen: this.state.fen, uci });
+        this.wrong = { uci, expected: r.expected };
+        this.draw(after, { last: uci, premove: { from: uci.slice(0, 2), to: uci.slice(2, 4) }, badges: { [uci.slice(2, 4)]: "lose" } });
+        this.syncWrong();
+        msg("Ce n'est pas le meilleur coup.", "bad");
         await this.fail();
       } else if (r.done) {
         this.draw(r, { last: uci }); await this.win(); return;
@@ -676,7 +704,8 @@ const puzzle = {
         msg("Bien joué, continue !", "good");
       }
     } catch (e) { msg(e.message, "bad"); }
-    this.busy = false; this.redraw();
+    this.busy = false;
+    if (!this.wrong) this.redraw();
   },
   async fail() {
     if (this.mistake) return;
@@ -697,7 +726,7 @@ const puzzle = {
     $("#next").hidden = false;
   },
   async hint() {
-    if (!this.p || this.finished || this.busy) return;
+    if (!this.p || this.finished || this.busy || this.wrong) return;
     const r = await api("/api/puzzle/hint", { id: this.p.id, ply: this.ply });
     await this.fail();
     board.select(r.uci.slice(0, 2));
@@ -708,6 +737,10 @@ const puzzle = {
     this.load();
   },
 };
+$("#retry").onclick = () => puzzle.retry();
+$("#mp-retry").onclick = () => puzzle.retry();
+$("#mp-sol").onclick = () => puzzle.solution().catch((e) => msg(e.message, "bad"));
+$("#mp-next").onclick = () => $("#skip").click();
 $("#hint").onclick = () => puzzle.hint().catch((e) => msg(e.message, "bad"));
 $("#skip").onclick = () => puzzle.skip().catch((e) => msg(e.message, "bad"));
 $("#next").onclick = () => puzzle.load();

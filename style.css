@@ -368,3 +368,37 @@ select.bigselect:hover, select.bigselect:focus { border-color:var(--accent); out
   body.inpuzzle .reveal small { display:none; }
   body.inpuzzle .reveal .ic { width:20px; height:20px; }
 }
+
+/* ---------- Téléphone : ajustements (partie + problèmes) ---------- */
+.danger { background:#e5493a; border-color:#e5493a; color:#fff; }
+.ic2 { width:22px; height:22px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; color:#fff; font-size:.75rem; font-weight:900; flex:none; }
+.ic2.bad { background:#e5493a; } .ic2.good { background:#6aa84f; }
+@media (max-width: 1000px) {
+  body.ingame #msg { display:none; }
+  body.ingame #bar-bot .avatar, body.ingame #bar-bot .pname { display:none; }
+  body.ingame #bar-bot { height:28px; }
+  .mstrip:not([hidden]) { height:38px; }
+  .msarrow { width:30px; height:34px; } .msarrow .ic { width:22px; height:22px; }
+  .sn { font-size:.85rem; padding:0 3px 0 6px; }
+  .sm { font-size:.95rem; padding:5px 8px; }
+  .fig { width:1em; height:1em; }
+
+  body.inpuzzle.pz-wrong #mpbar { display:none; }
+  body.inpuzzle.pz-wrong #mpbar2 { display:flex; }
+  #mpbar2 { align-items:center; }
+  .mbar button.retry { flex:1.5; flex-direction:row; justify-content:center; gap:8px; background:#e5493a; color:#fff; border-radius:12px;
+    box-shadow:0 3px 0 #a8271b; font-size:.95rem; padding:12px 6px; }
+  .mbar button.retry .ic { width:22px; height:22px; }
+
+  body.inpuzzle .coach .bubble { font-size:.85rem; padding:8px 12px; }
+  body.inpuzzle .ctitle { font-size:.92rem; margin-bottom:1px; }
+  body.inpuzzle .tsq { width:16px; height:16px; }
+  body.inpuzzle .ic2 { width:18px; height:18px; font-size:.65rem; }
+  body.inpuzzle #puzzle-rating { font-size:1.05rem; font-weight:700; }
+  body.inpuzzle .chip .k { font-size:.75rem; }
+  body.inpuzzle .chip b { font-size:.9rem; }
+  body.inpuzzle .chip { padding:6px 10px; }
+  body.inpuzzle .reveal { font-size:.8rem; padding:6px 10px; }
+  body.inpuzzle .reveal .ic { width:18px; height:18px; }
+  body.inpuzzle .pthemes { font-size:.8rem; }
+}
