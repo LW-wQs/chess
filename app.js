@@ -7,7 +7,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const msg = (text, cls = "") => {
   const m = $("#msg"); m.textContent = text; m.className = "msg " + cls;
   const cb = $("#coach-bubble");
-  if (cb && text && tab === "puzzle") cb.textContent = text;
+  if (cb && text && tab === "puzzle") $("#coach-text").textContent = text;
 };
 
 /* ---------- Réglages (sauvegardés dans le navigateur) ---------- */
@@ -45,7 +45,7 @@ function parseFen(fen) {
 }
 
 const pieceSvg = (p, cls = "pc") =>
-  `<svg class="${cls}" viewBox="0 0 45 45"><use href="pieces.svg#${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}"/></svg>`;
+  `<svg class="${cls}" viewBox="0 0 45 45"><use href="#${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}"/></svg>`;
 
 /* ---------- Plateau (clic + glisser-déposer) ---------- */
 class Board {
@@ -83,35 +83,54 @@ class Board {
   }
   movable(sq) { return this.mine(this.pieces[sq]) && this.legalFrom(sq).length > 0; }
 
+  build() {   // crée les 64 cases une seule fois (et si l'orientation / les coordonnées changent)
+    const white = this.orientation === "white";
+    this.root.innerHTML = ""; this.cells = {};
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+      const file = white ? c : 7 - c, rank = white ? 7 - r : r, sq = FILES[file] + (rank + 1);
+      const el = document.createElement("div");
+      el.dataset.sq = sq; el._base = "sq " + ((file + rank) % 2 === 0 ? "dark" : "light"); el.className = el._base; el._cls = el._base;
+      if (settings.coords && c === 0) el.insertAdjacentHTML("beforeend", `<span class="coord r">${rank + 1}</span>`);
+      if (settings.coords && r === 7) el.insertAdjacentHTML("beforeend", `<span class="coord f">${FILES[file]}</span>`);
+      this.cells[sq] = el; this.root.appendChild(el);
+    }
+    this.built = this.orientation + "|" + settings.coords;
+  }
   render() {
     const d = this.data; if (!d) return;
-    const pieces = this.pieces = parseFen(d.fen), white = this.orientation === "white";
+    if (this.built !== this.orientation + "|" + settings.coords) this.build();
+    const pieces = this.pieces = parseFen(d.fen);
     const dests = this.sel && settings.legal ? this.legalFrom(this.sel) : [];
     let kingSq = null;
     if (d.check) for (const [sq, p] of Object.entries(pieces))
       if (p.toLowerCase() === "k" && (p === p.toUpperCase()) === (d.turn === "white")) kingSq = sq;
-    this.root.innerHTML = "";
-    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
-      const file = white ? c : 7 - c, rank = white ? 7 - r : r;
-      const sq = FILES[file] + (rank + 1), p = pieces[sq];
-      const el = document.createElement("div");
-      el.dataset.sq = sq;
-      el.className = "sq " + ((file + rank) % 2 === 0 ? "dark" : "light");
-      if (settings.lastMove && this.last && (this.last.slice(0, 2) === sq || this.last.slice(2, 4) === sq)) el.classList.add("last");
-      if (this.sel === sq) el.classList.add("sel");
-      if (this.pre && (this.pre.from === sq || this.pre.to === sq)) el.classList.add("premove");
-      if (sq === kingSq) el.classList.add("check");
-      if (dests.includes(sq)) el.classList.add("dest", ...(p ? ["cap"] : []), ...(this.preMode ? ["pre"] : []));
-      if (p) el.insertAdjacentHTML("beforeend", pieceSvg(p, "pc piece"));
-      if (settings.coords && c === 0) el.insertAdjacentHTML("beforeend", `<span class="coord r">${rank + 1}</span>`);
-      if (settings.coords && r === 7) el.insertAdjacentHTML("beforeend", `<span class="coord f">${FILES[file]}</span>`);
-      if (this.badges[sq]) el.insertAdjacentHTML("beforeend", `<span class="badge">${BADGE[this.badges[sq]]}</span>`);
-      this.root.appendChild(el);
+    this.root.querySelectorAll(".arrow, .promo").forEach((n) => n.remove());
+    for (const sq in this.cells) {
+      const el = this.cells[sq], p = pieces[sq] || "";
+      let cls = el._base;
+      if (settings.lastMove && this.last && (this.last.slice(0, 2) === sq || this.last.slice(2, 4) === sq)) cls += " last";
+      if (this.sel === sq) cls += " sel";
+      if (this.pre && (this.pre.from === sq || this.pre.to === sq)) cls += " premove";
+      if (sq === kingSq) cls += " check";
+      if (dests.includes(sq)) cls += " dest" + (p ? " cap" : "") + (this.preMode ? " pre" : "");
+      if (el._cls !== cls) { el.className = cls; el._cls = cls; }
+      if (el._p !== p) {   // on ne touche à la pièce que si elle a changé
+        const old = el.querySelector(".piece"); if (old) old.remove();
+        if (p) el.insertAdjacentHTML("afterbegin", pieceSvg(p, "pc piece"));
+        el._p = p;
+      }
+      const bd = this.badges[sq] || "";
+      if (el._b !== bd) {
+        const ob = el.querySelector(".badge"); if (ob) ob.remove();
+        if (bd) el.insertAdjacentHTML("beforeend", `<span class="badge">${BADGE[bd]}</span>`);
+        el._b = bd;
+      }
     }
     if (this.promo) this.showPromo();
     if (this.arrow) this.drawArrow();
   }
   click(sq) {
+    if (this.downSel === sq) { this.downSel = null; return; }   // la pièce vient d'être sélectionnée au toucher
     if (!this.interactive || !this.data) return;
     if (this.sel && this.sel !== sq && this.legalFrom(this.sel).includes(sq)) return this.tryMove(this.sel, sq);
     const wasSel = this.sel;
@@ -135,36 +154,41 @@ class Board {
     this.sel = from; this.render();
   }
   down(e) {
+    this.downSel = null;
     if (!this.interactive || e.button > 0) return;
     const el = e.target.closest(".sq"); if (!el) return;
     const sq = el.dataset.sq;
     if (!this.movable(sq)) return;
+    if (this.sel && this.sel !== sq && this.legalFrom(this.sel).includes(sq)) return;   // case d'arrivée : géré par le clic
     try { el.releasePointerCapture(e.pointerId); } catch (_) {}
     const p = this.pieces[sq], sx = e.clientX, sy = e.clientY;
-    let ghost = null;
+    if (this.sel !== sq) { this.sel = sq; this.downSel = sq; this.render(); }   // réaction immédiate au toucher
+    let ghost = null, size = this.root.clientWidth / 8;
+    const place = (x, y) => { ghost.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%) scale(1.12)`; };
     const move = (ev) => {
       if (!ghost) {
         if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
-        this.sel = sq; this.render();
-        const o = this.root.querySelector(`[data-sq="${sq}"] .piece`); if (o) o.classList.add("ghosted");
+        const o = el.querySelector(".piece"); if (o) o.classList.add("ghosted");
         ghost = document.createElement("div");
         ghost.className = "ghost";
-        ghost.style.width = ghost.style.height = this.root.clientWidth / 8 + "px";
+        ghost.style.width = ghost.style.height = size + "px";
         ghost.innerHTML = pieceSvg(p);
         document.body.appendChild(ghost);
       }
-      ghost.style.left = ev.clientX + "px"; ghost.style.top = ev.clientY + "px";
+      place(ev.clientX, ev.clientY);
     };
     const up = (ev) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
-      if (!ghost) return;  // simple clic : géré par l'évènement click
-      ghost.remove();
+      setTimeout(() => { this.downSel = null; }, 300);
+      if (!ghost) return;  // simple toucher : géré par l'évènement click
+      ghost.remove(); this.downSel = null;
+      const o = el.querySelector(".piece"); if (o) o.classList.remove("ghosted");
       this.suppress = true; setTimeout(() => { this.suppress = false; }, 0);
       const t = document.elementFromPoint(ev.clientX, ev.clientY);
       const target = t && t.closest(".sq");
-      if (target && target.dataset.sq !== sq) this.tryMove(sq, target.dataset.sq);
+      if (ev.type !== "pointercancel" && target && target.dataset.sq !== sq) this.tryMove(sq, target.dataset.sq);
       else { this.sel = sq; this.render(); }
     };
     window.addEventListener("pointermove", move);
@@ -631,7 +655,8 @@ const puzzle = {
       await sleep(600);
       this.state = p; this.lastMove = p.opp_move; this.busy = false;
       this.redraw();
-      msg(`À toi de jouer (${p.orientation === "white" ? "blancs" : "noirs"}).`);
+      $("#coach-title").innerHTML = `<span class="tsq ${p.orientation}"></span>Trait aux ${p.orientation === "white" ? "Blancs" : "Noirs"}`;
+      msg("Trouve le meilleur coup.");
     } catch (e) { msg(e.message, "bad"); this.busy = false; }
   },
   async onMove(uci) {
@@ -686,7 +711,9 @@ const puzzle = {
 $("#hint").onclick = () => puzzle.hint().catch((e) => msg(e.message, "bad"));
 $("#skip").onclick = () => puzzle.skip().catch((e) => msg(e.message, "bad"));
 $("#next").onclick = () => puzzle.load();
-$("#theme").onchange = () => puzzle.load();
+$("#theme").onchange = () => { $("#theme-m").value = $("#theme").value; puzzle.load(); };
+$("#theme-m").innerHTML = $("#theme").innerHTML;
+$("#theme-m").onchange = () => { $("#theme").value = $("#theme-m").value; closePSheet(); puzzle.load(); };
 
 /* ---------- Analyse ---------- */
 const winPct = (cp) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);

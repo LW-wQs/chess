@@ -1,9 +1,9 @@
 // Service worker : l'appli fonctionne hors ligne. Les fichiers sont servis depuis le cache,
 // et mis à jour en arrière-plan (la nouvelle version s'affiche au lancement suivant).
 // Les fichiers sont toujours re-téléchargés « frais » (cache: "reload" / "no-cache") pour que les mises à jour arrivent vite.
-const CACHE = "echecs-v4";
+const CACHE = "echecs-v5";
 const FILES = [
-  "./", "index.html", "style.css", "app.js", "pieces.svg", "manifest.webmanifest",
+  "./", "index.html", "style.css", "app.js", "manifest.webmanifest",
   "js/backend.js", "js/engine.js", "js/rules.js", "js/store.js",
   "lib/chess.js", "lib/stockfish-19-lite-single.js", "lib/stockfish-19-lite-single.wasm",
   "data/puzzles.json", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
