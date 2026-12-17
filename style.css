@@ -495,3 +495,6 @@ select.bigselect:hover, select.bigselect:focus { border-color:var(--accent); out
 /* case de départ / d'arrivée teintées selon la classification du coup */
 .sq.tint::before { content:""; position:absolute; inset:0; background:var(--tint); opacity:.62; z-index:0; }
 .sq.tint.last::before { background:var(--tint); }
+
+.linkbtn { margin-top:6px; padding:6px 12px; border:0; border-radius:8px; background:#e8e6e1; color:#33312d; font-weight:800; font-size:.8rem; }
+.linkbtn[hidden] { display:none; }

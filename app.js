@@ -54,7 +54,7 @@ const pieceSvg = (p, cls = "pc") =>
   `<svg class="${cls}" viewBox="0 0 45 45"><use href="#${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}"/></svg>`;
 
 /* ---------- Plateau (clic + glisser-déposer) ---------- */
-const APP_VERSION = 13;
+const APP_VERSION = 14;
 window.APP_VERSION = APP_VERSION;
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ANIM_MS = 190;
@@ -697,7 +697,7 @@ $("#resign").onclick = () => game.resign().catch((e) => msg(e.message, "bad"));
 
 /* ---------- Problèmes ---------- */
 const puzzle = {
-  p: null, ply: 1, mistake: false, reveal: false, wrong: null, hist: [], view: 0, finished: false, busy: false, state: null, lastMove: null,
+  p: null, ply: 1, mistake: false, reveal: false, wrong: null, hist: [], view: 0, revealed: false, branch: null, evals: new Map(), finished: false, busy: false, state: null, lastMove: null,
   names() {
     const o = this.p.orientation, opp = o === "white" ? "black" : "white";
     return { [o]: ["Toi", `Niveau ${this.p.user_rating}`], [opp]: ["Problème", `Difficulté ${this.p.rating}`] };
@@ -716,8 +716,10 @@ const puzzle = {
       this.view = Math.max(0, Math.min(h.length - 1, this.view));
       const e = h[this.view];
       const live = this.view === h.length - 1;
-      this.draw(e.d, { last: e.last, interactive: live && !this.finished && !this.busy,
-        badges: this.finished && live && e.last ? { [e.last.slice(2, 4)]: "ok" } : undefined });
+      const ex = this.canExplore();
+      this.draw(e.d, { last: e.last, arrow: e.arrow, interactive: !this.busy && (ex || (live && !this.finished)),
+        badges: e.cls && e.last ? { [e.last.slice(2, 4)]: e.cls } : (this.finished && live && !this.branch && e.last ? { [e.last.slice(2, 4)]: "ok" } : undefined),
+        tint: e.cls && e.last ? { sqs: [e.last.slice(0, 2), e.last.slice(2, 4)], color: CLSDEF[e.cls][3] } : null });
     }
     const max = h.length - 1 + (w ? 1 : 0);
     document.querySelectorAll(".pprev").forEach((b) => (b.disabled = this.view <= 0));
@@ -729,6 +731,59 @@ const puzzle = {
     this.view = Math.max(0, Math.min(max, v)); this.show();
     if (w && this.view === h.length) msg("Ce n'est pas le meilleur coup.", "bad");
     else if (w && this.view === h.length - 1) { this.setTrait(); msg("Essaie un autre coup."); }
+  },
+  canExplore() { return !!this.p && (this.finished || this.revealed); },   // problème fini ou solution vue : on peut tester d'autres coups
+  async evalOf(fen) {
+    if (!this.evals.has(fen)) this.evals.set(fen, await api("/api/eval", { fen }));
+    return this.evals.get(fen);
+  },
+  fmtEval(cp) {
+    if (Math.abs(cp) >= 9000) return (cp > 0 ? "Mat blanc en " : "Mat noir en ") + (10000 - Math.abs(cp));
+    return (cp > 0 ? "+" : "") + (cp / 100).toFixed(1);
+  },
+  setBranch(on) { $("#back-main").hidden = !on; },
+  backToMain() {
+    if (!this.branch) return;
+    this.hist = this.branch.main; this.view = this.branch.base; this.branch = null;
+    this.setBranch(false); this.show(); this.setTrait(); msg("Retour à la solution du problème.");
+  },
+  async explore(uci) {   // jouer un autre coup depuis une position du problème, sans toucher aux points
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      const cur = this.hist[this.view].d, white = cur.turn === "white";
+      const r = await api("/api/play", { fen: cur.fen, uci });
+      if (!this.branch) this.branch = { main: this.hist, base: this.view };
+      this.hist = this.hist.slice(0, this.view + 1);
+      const e = { d: r, last: uci };
+      this.hist.push(e); this.view = this.hist.length - 1;
+      this.setBranch(true); this.show();
+      msg("Stockfish réfléchit…");
+      const [before, after] = [await this.evalOf(cur.fen), await this.evalOf(r.fen)];
+      let w0 = winPct(before.cp), w1 = winPct(after.cp);
+      if (!white) { w0 = 100 - w0; w1 = 100 - w1; }
+      const isBest = before.best === uci, loss = isBest ? 0 : Math.max(0, w0 - w1);
+      e.cls = isBest ? "best" : loss >= 15 ? "blunder" : loss >= 10 ? "mistake" : loss >= 5 ? "inaccuracy" : loss >= 2 ? "good" : "excellent";
+      e.arrow = after.best || undefined;
+      let txt = `Évaluation : ${this.fmtEval(after.cp)}`;
+      if (!isBest && before.san) txt += ` · le meilleur coup était ${before.san} (${this.fmtEval(before.cp)}).`;
+      if (loss >= 5) txt += ` Ce coup te fait perdre ${Math.round(loss)} % de chances.`;
+      if (after.san) txt += ` Réponse du moteur : ${after.san}.`;
+      if (after.over) txt = after.over === "mat" ? "Échec et mat." : "Partie nulle.";
+      msg(txt);
+      $("#coach-title").innerHTML = `<i class="ci">${BADGE[e.cls]}</i>${esc(r.san)} est ${CLSDEF[e.cls][2]}`;
+    } catch (err) { msg(err.message, "bad"); }
+    this.busy = false; this.show();
+  },
+  async exploreHint() {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      const e = this.hist[this.view], ev = await this.evalOf(e.d.fen);
+      if (ev.best) { e.arrow = ev.best; msg(`Meilleur coup : ${ev.san} (évaluation ${this.fmtEval(ev.cp)})`); }
+      else msg(ev.over === "mat" ? "Échec et mat." : "Partie terminée.");
+    } catch (err) { msg(err.message, "bad"); }
+    this.busy = false; this.show();
   },
   setTrait() {
     const o = this.p.orientation;
@@ -743,19 +798,21 @@ const puzzle = {
     if (!this.p || this.finished || this.busy) return;
     this.busy = true;
     try {
+      this.wrong = null; this.syncWrong();
       const h = await api("/api/puzzle/hint", { id: this.p.id, ply: this.ply });
       const pl = await api("/api/play", { fen: this.state.fen, uci: h.uci });
       await this.fail();
+      this.revealed = true; this.renderInfo();
       this.view = this.hist.length - 1;
       this.draw(this.state, { last: this.lastMove, arrow: h.uci });
-      msg(`Solution : ${pl.san}`);
+      msg(`Solution : ${pl.san}. Tu peux tester d'autres coups pour comprendre.`);
     } finally { this.busy = false; }
   },
   renderInfo() {  // difficulté toujours visible ; nombre de coups masqué jusqu'au clic
     const el = $("#puzzle-info");
     const sk = $("#mp-skip");   // barre du bas (téléphone) : « Passer » devient « Suivant » une fois résolu
-    sk.querySelector("span").textContent = this.finished ? "Suivant" : "Passer";
-    sk.classList.toggle("go", !!this.finished);
+    sk.querySelector("span").textContent = this.finished || this.revealed ? "Suivant" : "Passer";
+    sk.classList.toggle("go", !!(this.finished || this.revealed));
     if (this.finished) { el.innerHTML = ""; const t = document.createElement("div"); t.className = "pthemes"; t.textContent = "Thèmes : " + this.p.themes; el.append(t); return; }
     const n = this.p.n_user_moves;
     el.innerHTML = `<div class="chip"><span class="k">Difficulté</span><b>${this.p.rating}</b></div>` +
@@ -767,6 +824,7 @@ const puzzle = {
   resume() { if (this.p) this.redraw(); else this.load(); },
   async load() {
     $("#next").hidden = true; this.finished = false; this.mistake = false; this.busy = true; this.reveal = false; this.wrong = null; this.syncWrong(); this.hist = [];
+    this.revealed = false; this.branch = null; this.setBranch(false); this.evals.clear();
     try {
       const p = await api("/api/puzzle/next?theme=" + encodeURIComponent($("#theme").value));
       this.p = p; this.ply = 1;
@@ -783,7 +841,8 @@ const puzzle = {
     } catch (e) { msg(e.message, "bad"); this.busy = false; }
   },
   async onMove(uci) {
-    if (this.busy || this.finished || this.view !== this.hist.length - 1) return;
+    if (this.canExplore()) return this.explore(uci);
+    if (this.busy || this.view !== this.hist.length - 1) return;
     this.busy = true;
     try {
       const r = await api("/api/puzzle/move", { id: this.p.id, ply: this.ply, uci });
@@ -824,12 +883,13 @@ const puzzle = {
       $("#puzzle-rating").textContent = `Ton niveau : ${r.user_rating} (+${r.delta})`;
       extra = ` +${r.delta}`;
     }
-    msg("Problème résolu ✓" + extra, "good");
+    msg("Problème résolu ✓" + extra + " Remonte les coups pour tester d'autres lignes.", "good");
     this.renderInfo();
     $("#next").hidden = false;
   },
   async hint() {
-    if (!this.p || this.finished || this.busy || this.wrong) return;
+    if (this.canExplore()) return this.exploreHint();
+    if (!this.p || this.busy || this.wrong) return;
     const r = await api("/api/puzzle/hint", { id: this.p.id, ply: this.ply });
     await this.fail();
     board.select(r.uci.slice(0, 2));
@@ -842,6 +902,7 @@ const puzzle = {
 };
 document.querySelectorAll(".pprev").forEach((b) => (b.onclick = () => puzzle.go(puzzle.view - 1)));
 document.querySelectorAll(".pnext").forEach((b) => (b.onclick = () => puzzle.go(puzzle.view + 1)));
+$("#back-main").onclick = () => puzzle.backToMain();
 $("#retry").onclick = () => puzzle.retry();
 $("#mp-retry").onclick = () => puzzle.retry();
 $("#mp-sol").onclick = () => puzzle.solution().catch((e) => msg(e.message, "bad"));

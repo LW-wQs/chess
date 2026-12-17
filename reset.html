@@ -24,8 +24,8 @@ async function txt(f) { const r = await fetch(f + "?t=" + Date.now(), { cache: "
     const app = await txt("app.js"), sw = await txt("sw.js"), be = await txt("js/backend.js"), idx = await txt("index.html"), bk = await txt("js/book.js");
     const av = app && (app.match(/APP_VERSION = (\d+)/) || [])[1];
     const sv = sw && (sw.match(/echecs-v(\d+)/) || [])[1];
-    h += row("GitHub : app.js", av === "13", av ? "version " + av : "ancienne version (sans numéro)");
-    h += row("GitHub : sw.js", sv === "13" && sw.length > 500, sw ? (sw.length < 500 ? "fichier vide ou tronqué" : "version " + sv) : "introuvable");
+    h += row("GitHub : app.js", !!av && av === sv, av ? "version " + av : "ancienne version (sans numéro)");
+    h += row("GitHub : sw.js", !!sv && av === sv && sw.length > 500, sw ? (sw.length < 500 ? "fichier vide ou tronqué" : "version " + sv) : "introuvable");
     h += row("GitHub : index.html", !!idx && idx.includes("fixv"), idx ? (idx.includes("fixv") ? "à jour" : "ancienne version") : "introuvable");
     h += row("GitHub : js/backend.js", !!be && be.includes("isBook"), be ? (be.includes("isBook") ? "à jour" : "ancienne version") : "introuvable");
     h += row("GitHub : js/book.js", !!bk, bk ? "présent" : "manquant (doit être dans le dossier js)");
