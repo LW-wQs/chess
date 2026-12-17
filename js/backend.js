@@ -315,6 +315,14 @@ const ROUTES = [
     if (!r.best) bad("Pas d'indice disponible");
     return { uci: r.best, san: sanOf(ch, r.best), weak: false };
   }],
+  ["POST", /^\/api\/eval$/, async (_, b) => {   // évaluation + meilleur coup d'une position (exploration des problèmes)
+    const ch = needBoard(b.fen);
+    if (ch.isCheckmate()) return { cp: ch.turn() === "w" ? -10000 : 10000, best: null, san: null, over: "mat" };
+    if (ch.isGameOver()) return { cp: 0, best: null, san: null, over: "nulle" };
+    const r = await stockfish.analyse(ch.fen(), parseInt(b.ms ?? 350, 10));
+    const cp = Math.max(-10000, Math.min(10000, ch.turn() === "w" ? r.cp : -r.cp));
+    return { cp, best: r.best, san: r.best ? sanOf(ch, r.best) : null };
+  }],
   ["GET", /^\/api\/puzzle\/next$/, (q) => puzzleNext(q)],
   ["POST", /^\/api\/puzzle\/move$/, (_, b) => puzzleMove(b)],
   ["POST", /^\/api\/puzzle\/hint$/, async (_, b) => ({ uci: (await puzzleRow(b.id)).moves.split(" ")[parseInt(b.ply, 10)] })],
