@@ -2,7 +2,7 @@
 // Tous les fichiers viennent du MÊME cache versionné (jamais un mélange ancien/nouveau).
 // À chaque mise à jour, on change le numéro de version ci-dessous : le nouveau cache se remplit
 // en entier en arrière-plan, puis l'appli bascule d'un coup et se recharge toute seule.
-const CACHE = "echecs-v14";
+const CACHE = "echecs-v15";
 const FILES = [
   "./", "index.html", "style.css", "app.js", "manifest.webmanifest",
   "js/backend.js", "js/book.js", "js/engine.js", "js/rules.js", "js/store.js",

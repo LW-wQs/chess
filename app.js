@@ -54,7 +54,7 @@ const pieceSvg = (p, cls = "pc") =>
   `<svg class="${cls}" viewBox="0 0 45 45"><use href="#${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}"/></svg>`;
 
 /* ---------- Plateau (clic + glisser-déposer) ---------- */
-const APP_VERSION = 14;
+const APP_VERSION = 15;
 window.APP_VERSION = APP_VERSION;
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ANIM_MS = 190;
@@ -697,7 +697,7 @@ $("#resign").onclick = () => game.resign().catch((e) => msg(e.message, "bad"));
 
 /* ---------- Problèmes ---------- */
 const puzzle = {
-  p: null, ply: 1, mistake: false, reveal: false, wrong: null, hist: [], view: 0, revealed: false, branch: null, evals: new Map(), finished: false, busy: false, state: null, lastMove: null,
+  p: null, ply: 1, mistake: false, reveal: false, wrong: null, hist: [], view: 0, revealed: false, branch: null, evals: new Map(), streak: 0, t0: 0, tmr: null, rating: 0, delta: null, finished: false, busy: false, state: null, lastMove: null,
   names() {
     const o = this.p.orientation, opp = o === "white" ? "black" : "white";
     return { [o]: ["Toi", `Niveau ${this.p.user_rating}`], [opp]: ["Problème", `Difficulté ${this.p.rating}`] };
@@ -802,12 +802,24 @@ const puzzle = {
       const h = await api("/api/puzzle/hint", { id: this.p.id, ply: this.ply });
       const pl = await api("/api/play", { fen: this.state.fen, uci: h.uci });
       await this.fail();
-      this.revealed = true; this.renderInfo();
+      this.revealed = true; this.stopTimer(); this.renderInfo();
       this.view = this.hist.length - 1;
       this.draw(this.state, { last: this.lastMove, arrow: h.uci });
       msg(`Solution : ${pl.san}. Tu peux tester d'autres coups pour comprendre.`);
     } finally { this.busy = false; }
   },
+  setRating(r, delta) {   // niveau + gain/perte + barre de progression (400 → 3000)
+    this.rating = r; this.delta = delta ?? null;
+    $("#pz-rating").textContent = r;
+    const d = $("#pz-delta");
+    d.textContent = delta == null ? "" : (delta > 0 ? "+" : "") + delta;
+    d.className = "pz-delta" + (delta == null ? "" : delta >= 0 ? " up" : " down");
+    $("#pz-fill").style.width = Math.max(4, Math.min(100, ((r - 400) / (3000 - 400)) * 100)) + "%";
+    const s = $("#pz-streak"); s.hidden = this.streak < 1; s.textContent = "🔥" + this.streak;
+  },
+  tick() { const s = Math.floor((Date.now() - this.t0) / 1000); $("#pz-timer").textContent = String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); },
+  startTimer() { clearInterval(this.tmr); this.t0 = Date.now(); this.tick(); this.tmr = setInterval(() => this.tick(), 1000); },
+  stopTimer() { clearInterval(this.tmr); this.tmr = null; },
   renderInfo() {  // difficulté toujours visible ; nombre de coups masqué jusqu'au clic
     const el = $("#puzzle-info");
     const sk = $("#mp-skip");   // barre du bas (téléphone) : « Passer » devient « Suivant » une fois résolu
@@ -828,7 +840,8 @@ const puzzle = {
     try {
       const p = await api("/api/puzzle/next?theme=" + encodeURIComponent($("#theme").value));
       this.p = p; this.ply = 1;
-      $("#puzzle-rating").textContent = `Ton niveau : ${p.user_rating}`;
+      if (!this.streakLoaded) { this.streakLoaded = true; try { this.streak = (await api("/api/stats")).streak || 0; } catch {} }
+      this.setRating(p.user_rating, null); this.startTimer();
       this.renderInfo();
       const before = await api("/api/state", { fen: p.start_fen });  // avant le coup de l'adversaire
       this.hist = [{ d: before, last: null }]; this.view = 0; this.show(); msg("");
@@ -872,15 +885,15 @@ const puzzle = {
     if (this.mistake) return;
     this.mistake = true;
     const r = await api("/api/puzzle/finish", { id: this.p.id, solved: false });
-    $("#puzzle-rating").textContent = `Ton niveau : ${r.user_rating} (${r.delta})`;
+    this.streak = 0; this.setRating(r.user_rating, r.delta);
   },
   async win() {
-    this.finished = true; this.busy = false;
+    this.finished = true; this.busy = false; this.stopTimer();
     this.show(); restart($("#board"), "solved");
     let extra = "";
     if (!this.mistake) {
       const r = await api("/api/puzzle/finish", { id: this.p.id, solved: true });
-      $("#puzzle-rating").textContent = `Ton niveau : ${r.user_rating} (+${r.delta})`;
+      this.streak++; this.setRating(r.user_rating, r.delta);
       extra = ` +${r.delta}`;
     }
     msg("Problème résolu ✓" + extra + " Remonte les coups pour tester d'autres lignes.", "good");

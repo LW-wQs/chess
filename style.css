@@ -498,3 +498,17 @@ select.bigselect:hover, select.bigselect:focus { border-color:var(--accent); out
 
 .linkbtn { margin-top:6px; padding:6px 12px; border:0; border-radius:8px; background:#e8e6e1; color:#33312d; font-weight:800; font-size:.8rem; }
 .linkbtn[hidden] { display:none; }
+
+/* niveau, série, chrono, barre de progression (façon chess.com) */
+#puzzle-rating { display:flex; flex-direction:column; gap:8px; font-size:1rem; }
+.pz-row { display:flex; align-items:baseline; gap:10px; }
+.pz-rating { font-size:1.9rem; font-weight:800; line-height:1; letter-spacing:.5px; }
+.pz-delta { font-weight:800; font-size:1rem; }
+.pz-delta.up { color:#8fc24a; } .pz-delta.down { color:#e5584b; }
+.pz-streak { font-weight:800; color:#f9d03f; }
+.pz-timer { margin-left:auto; font-weight:800; color:var(--muted); font-variant-numeric:tabular-nums; }
+.pz-bar { position:relative; height:14px; border-radius:7px; background:rgba(255,255,255,.12); display:flex; align-items:center; }
+.pz-bar i { display:block; height:100%; border-radius:7px; background:#f9d03f; transition:width .7s cubic-bezier(.2,.8,.2,1); }
+.pz-bar b { position:absolute; right:0; top:50%; transform:translateY(-50%); padding:2px 8px; border-radius:10px; background:#3a3834; color:#f9d03f; font-size:.75rem; }
+body.inpuzzle #puzzle-rating { font-size:1rem; }
+body.inpuzzle .pz-rating { font-size:1.9rem; }

@@ -147,7 +147,10 @@
         </div>
         <div id="pz-info-card" class="card">
           <div class="card-title">Problèmes</div>
-          <div id="puzzle-rating" class="bigtxt"></div>
+          <div id="puzzle-rating">
+            <div class="pz-row"><span id="pz-rating" class="pz-rating"></span><span id="pz-delta" class="pz-delta"></span><span id="pz-streak" class="pz-streak" hidden></span><span id="pz-timer" class="pz-timer">00:00</span></div>
+            <div class="pz-bar" title="Ton niveau entre 400 et 3000"><i id="pz-fill"></i><b id="pz-max">3000</b></div>
+          </div>
           <div class="field">
             <div class="field-label"><svg class="ic"><use href="#i-target"/></svg>Thème du problème</div>
             <select id="theme" class="bigselect">
