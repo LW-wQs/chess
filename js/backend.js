@@ -75,7 +75,9 @@ async function puzzleFinish({ id, solved }) {
 
 async function stats() {
   const [prof, all] = await Promise.all([loadProfile(), puzzles().catch(() => [])]);
-  return { rating: Math.round(prof.rating), attempts: prof.total, solved: prof.solved,
+  let streak = 0;
+  for (let i = prof.recent.length - 1; i >= 0 && prof.recent[i].solved; i--) streak++;
+  return { rating: Math.round(prof.rating), attempts: prof.total, solved: prof.solved, streak,
            puzzles_in_db: all.length, history: prof.recent.slice(-50).map((a) => Math.round(a.ra)) };
 }
 
