@@ -515,6 +515,6 @@ body.inpuzzle .pz-rating { font-size:1.9rem; }
 
 /* bloc coach de hauteur fixe : l'échiquier ne bouge plus quand le message change */
 @media (max-width:1000px) {
-  body.inpuzzle .coach { height:clamp(96px, 15vh, 128px); box-sizing:border-box; overflow:hidden; }
+  body.inpuzzle .coach { height:clamp(76px, 10vh, 88px); margin-top:1.5vh; box-sizing:border-box; overflow:hidden; }
   body.inpuzzle .coach .bubble { max-height:100%; overflow-y:auto; box-sizing:border-box; }
 }
