@@ -54,7 +54,7 @@ const pieceSvg = (p, cls = "pc") =>
   `<svg class="${cls}" viewBox="0 0 45 45"><use href="#${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}"/></svg>`;
 
 /* ---------- Plateau (clic + glisser-déposer) ---------- */
-const APP_VERSION = 16;
+const APP_VERSION = 17;
 window.APP_VERSION = APP_VERSION;
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ANIM_MS = 190;
@@ -692,7 +692,8 @@ $("#mh-back").onclick = backToMenu;
 $("#mh-gear").onclick = () => openSettings();
 $("#mp-hint").onclick = () => $("#hint").click();
 $("#mp-skip").onclick = () => $(puzzle.finished ? "#next" : "#skip").click();
-$("#mp-opts").onclick = () => { $("#psheet").hidden = false; };
+$("#mp-opts").onclick = () => { $("#ps-sol").hidden = !puzzle.p || puzzle.finished || puzzle.revealed; $("#psheet").hidden = false; };
+$("#ps-sol").onclick = () => { closePSheet(); puzzle.solution(); };
 const closePSheet = () => { $("#psheet").hidden = true; };
 $("#ps-close").onclick = closePSheet;
 $("#psheet").onclick = (e) => { if (e.target.id === "psheet") closePSheet(); };
@@ -742,6 +743,7 @@ const puzzle = {
         badges: e.cls && e.last ? { [e.last.slice(2, 4)]: e.cls } : (this.finished && live && !this.branch && e.last ? { [e.last.slice(2, 4)]: "ok" } : undefined),
         tint: e.cls && e.last ? { sqs: [e.last.slice(0, 2), e.last.slice(2, 4)], color: CLSDEF[e.cls][3] } : null });
     }
+    document.body.classList.toggle("pz-wrong", !!w && this.view === h.length);   // barre « erreur » seulement sur le mauvais coup ; sinon barre normale (Indice…)
     const max = h.length - 1 + (w ? 1 : 0);
     document.querySelectorAll(".pprev").forEach((b) => (b.disabled = this.view <= 0));
     document.querySelectorAll(".pnext").forEach((b) => (b.disabled = this.view >= max));
@@ -810,7 +812,7 @@ const puzzle = {
     const o = this.p.orientation;
     $("#coach-title").innerHTML = `<span class="tsq ${o}"></span>Trait aux ${o === "white" ? "Blancs" : "Noirs"}`;
   },
-  syncWrong() { document.body.classList.toggle("pz-wrong", !!this.wrong); $("#retry").hidden = !this.wrong; },
+  syncWrong() { document.body.classList.toggle("pz-wrong", !!this.wrong && this.view === this.hist.length); $("#retry").hidden = !this.wrong; },
   retry() {   // recommence depuis la position avant l'erreur
     if (!this.wrong) return;
     this.wrong = null; this.syncWrong(); this.redraw(); this.setTrait(); msg("Trouve le meilleur coup.");
@@ -825,7 +827,8 @@ const puzzle = {
       await this.fail();
       this.revealed = true; this.stopTimer(); this.renderInfo();
       this.view = this.hist.length - 1;
-      this.draw(this.state, { last: this.lastMove, arrow: h.uci });
+      this.hist[this.view].arrow = h.uci;
+      this.show();
       msg(`Solution : ${pl.san}. Tu peux tester d'autres coups pour comprendre.`);
     } finally { this.busy = false; }
   },
@@ -923,10 +926,10 @@ const puzzle = {
   },
   async hint() {
     if (this.canExplore()) return this.exploreHint();
-    if (!this.p || this.busy || this.wrong) return;
+    if (!this.p || this.busy || this.view !== this.hist.length - 1) return;
     const r = await api("/api/puzzle/hint", { id: this.p.id, ply: this.ply });
     await this.fail();
-    board.select(r.uci.slice(0, 2));
+    this.show(); board.select(r.uci.slice(0, 2));
     msg("Indice : joue cette pièce (le problème compte comme raté).");
   },
   async skip() {
