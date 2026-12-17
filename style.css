@@ -512,3 +512,9 @@ select.bigselect:hover, select.bigselect:focus { border-color:var(--accent); out
 .pz-bar b { position:absolute; right:0; top:50%; transform:translateY(-50%); padding:2px 8px; border-radius:10px; background:#3a3834; color:#f9d03f; font-size:.75rem; }
 body.inpuzzle #puzzle-rating { font-size:1rem; }
 body.inpuzzle .pz-rating { font-size:1.9rem; }
+
+/* bloc coach de hauteur fixe : l'échiquier ne bouge plus quand le message change */
+@media (max-width:1000px) {
+  body.inpuzzle .coach { height:clamp(96px, 15vh, 128px); box-sizing:border-box; overflow:hidden; }
+  body.inpuzzle .coach .bubble { max-height:100%; overflow-y:auto; box-sizing:border-box; }
+}
