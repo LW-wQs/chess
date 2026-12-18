@@ -54,7 +54,7 @@ const pieceSvg = (p, cls = "pc") =>
   `<svg class="${cls}" viewBox="0 0 45 45"><use href="#${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}"/></svg>`;
 
 /* ---------- Plateau (clic + glisser-déposer) ---------- */
-const APP_VERSION = 19;
+const APP_VERSION = 20;
 window.APP_VERSION = APP_VERSION;
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ANIM_MS = 190;
@@ -350,6 +350,7 @@ function layout() {
   const inG = tab === "play" && game.inGame;
   document.body.classList.toggle("ingame", inG);
   document.body.classList.toggle("inpuzzle", tab === "puzzle");
+  document.body.classList.toggle("fixedtab", tab === "play" || tab === "puzzle");   // téléphone : écran qui ne défile pas
   document.body.classList.toggle("inreview", review);
   if (!review) { document.body.classList.remove("sumopen"); $("#an-sumbg").hidden = true; }
   $("#mh-title").textContent = inG ? `Contre ${game.bot.name}` : review ? "Analyse" : "Problèmes";
@@ -445,7 +446,14 @@ function avatarSvg(a) {
     ${a.scarf ? `<path d="M36 70c8 6 20 6 28 0l3 8c-10 7-24 7-34 0z" fill="${a.scarf}"/>` : ""}</svg>`;
 }
 
+/* ---------- Étoiles contre les bots ---------- */
+const starsOf = (aids) => (aids === 0 ? 3 : aids < 3 ? 2 : 1);   // 0 avantage = 3 étoiles, 1-2 = 2 étoiles, 3 ou plus = 1 étoile
+const starSvg = (on) => `<svg viewBox="0 0 24 24" class="star${on ? " on" : ""}"><path d="M12 2.6l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.3 1.3-6.6L2.5 9.5l6.6-.8z"/></svg>`;
+const starsHtml = (n) => [1, 2, 3].map((i) => starSvg(i <= n)).join("");
+const botStars = () => { try { return JSON.parse(localStorage.getItem("botstars") || "{}"); } catch (_) { return {}; } };
+
 const game = {
+  aids: 0, earned: 0, newRecord: false,
   user: "white", level: 2, states: [], sans: [], ucis: [], view: 0, gid: 0,
   saved: true, over: true, busy: false, hint: null, resigned: false,
   endModal: false, savedId: null, savePromise: null,
@@ -465,8 +473,9 @@ const game = {
     const b = BOTS[this.botIdx];
     $("#bot-big").innerHTML = avatarSvg(b.av);
     $("#bot-bubble").textContent = b.tag;
-    $("#bot-name").innerHTML = `<b>${esc(b.name)}</b><span>${esc(b.elo)}</span>`;
-    $("#bot-grid").innerHTML = BOTS.map((x, i) => `<button class="botbtn${i === this.botIdx ? " sel" : ""}" data-bot="${i}" title="${esc(x.name)}"><span class="botav">${avatarSvg(x.av)}</span><span class="botelo">${esc(x.elo)}</span></button>`).join("");
+    const st = botStars();
+    $("#bot-name").innerHTML = `<b>${esc(b.name)}</b><span>${esc(b.elo)}</span><span class="stars">${starsHtml(st[b.name] || 0)}</span>`;
+    $("#bot-grid").innerHTML = BOTS.map((x, i) => `<button class="botbtn${i === this.botIdx ? " sel" : ""}" data-bot="${i}" title="${esc(x.name)}"><span class="botav">${avatarSvg(x.av)}</span><span class="botelo">${esc(x.elo)}</span><span class="stars sm">${starsHtml(st[x.name] || 0)}</span></button>`).join("");
     document.querySelectorAll("#color-seg button").forEach((btn) => btn.classList.toggle("sel", btn.dataset.c === this.colorChoice));
   },
   async preview() {  // plateau de départ visible pendant le choix de l'adversaire
@@ -481,7 +490,7 @@ const game = {
     await this.save();
     this.gid++; this.inGame = false; this.over = true; this.busy = false; this.endModal = false;
     this.premove = null; this.preDests = null;
-    $("#endmodal").hidden = true; this.showPanel(); this.preview();
+    $("#endmodal").hidden = true; this.showPanel(); this.renderPicker(); this.preview();
   },
   get cur() { return this.states[this.states.length - 1]; },
   save(resigned = false) {
@@ -498,6 +507,8 @@ const game = {
     if (color === "random") color = Math.random() < 0.5 ? "white" : "black";
     this.user = color; this.level = this.botIdx; this.inGame = true; this.showPanel();
     $("#opp-avatar").innerHTML = avatarSvg(this.bot.av); this.setBubble(this.bot.tag);
+    $("#opp-name").innerHTML = `${esc(this.bot.name)}<span>(${esc(this.bot.elo)})</span>`;
+    this.aids = 0; this.earned = 0; this.newRecord = false;
     this.saved = false; this.over = false; this.busy = false; this.hint = null;
     this.resigned = false; this.endModal = false; this.savedId = null; this.savePromise = null;
     this.premove = null; this.preDests = null;
@@ -532,6 +543,7 @@ const game = {
     if (m.hidden) return;
     m.innerHTML = `<div class="endcard"><button class="endx" id="end-close" title="Fermer">×</button>
       <div class="endicon">${BADGE[o.kind]}</div><h2>${o.title}</h2><div class="small">${o.sub}</div>
+      ${o.kind === "win" ? `<div class="endstars">${starsHtml(this.earned)}</div><div class="small">${this.earned === 3 ? "Sans aucune aide !" : `${this.aids} aide${this.aids > 1 ? "s" : ""} utilisée${this.aids > 1 ? "s" : ""}`}${this.newRecord ? " · nouveau record contre " + esc(this.bot.name) : ""}</div>` : ""}
       ${this.ucis.length >= 2 ? '<button id="end-analyse" class="btn primary big">Analyser la partie</button>' : ""}
       <button id="end-replay" class="btn big">Rejouer</button></div>`;
     $("#end-close").onclick = () => { this.endModal = false; this.render(); };
@@ -556,6 +568,7 @@ const game = {
     const opp = this.user === "white" ? "black" : "white";
     const b = this.bot;
     setBars(this.user, { [this.user]: ["Toi", "", avatarSvg(USER_AV)], [opp]: [b.name, `(${b.elo})`, avatarSvg(b.av)] }, s.fen);
+    if (this.inGame) $("#bar-bot").insertAdjacentHTML("beforeend", `<div class="gstars" title="Étoiles possibles : indices et coups repris les réduisent">${starsHtml(this.over ? this.earned : starsOf(this.aids))}</div>`);
     renderMoveList($("#moves"), this.sans.map((san) => ({ san })), this.view);
     this.renderStrip();
     document.body.classList.toggle("gameover", !!this.over);
@@ -576,6 +589,13 @@ const game = {
     this.view = this.states.length - 1; this.hint = null;
     if (r.result) {
       this.over = true; this.premove = null; this.save();
+      const o = this.outcome();
+      if (o && o.kind === "win") {
+        this.earned = starsOf(this.aids);
+        const all = botStars(), prev = all[this.bot.name] || 0;
+        this.newRecord = this.earned > prev;
+        if (this.newRecord) { all[this.bot.name] = this.earned; try { localStorage.setItem("botstars", JSON.stringify(all)); } catch (_) {} }
+      }
       const gid = this.gid;
       setTimeout(() => { if (gid === this.gid) { this.endModal = true; this.render(); } }, 700);
     }
@@ -635,12 +655,18 @@ const game = {
     const c = el.querySelector(".cur");
     if (c) el.scrollLeft = c.offsetLeft - el.clientWidth / 2 + c.offsetWidth / 2; else el.scrollLeft = el.scrollWidth;
   },
-  async undo() {   // reprendre son dernier coup (annule aussi la réponse du bot)
-    if (this.over || this.busy || !this.inGame || this.cur.turn !== this.user || this.ucis.length < 2)
-      return msg("Rien à annuler pour l'instant.");
-    this.ucis.splice(-2); this.sans.splice(-2); this.states.splice(-2);
+  async undo() {   // reprendre son dernier coup (annule aussi la réponse du bot) ; compte comme une aide
+    if (this.over || !this.inGame) return msg("Rien à annuler pour l'instant.");
+    if (this.busy && this.cur.turn !== this.user && this.ucis.length >= (this.user === "white" ? 1 : 2)) {
+      this.gid++; this.busy = false;   // le bot réfléchit encore : on reprend directement mon coup
+      this.ucis.pop(); this.sans.pop(); this.states.pop();
+    } else if (!this.busy && this.cur.turn === this.user && this.ucis.length >= 2) {
+      this.ucis.splice(-2); this.sans.splice(-2); this.states.splice(-2);
+    } else return msg("Rien à annuler pour l'instant.");
+    this.aids++;
     this.view = this.states.length - 1; this.hint = null; this.premove = null; this.preDests = null;
     this.render();
+    msg(`Coup repris. Étoiles possibles : ${starsOf(this.aids)}.`);
   },
   go(p) {
     if (!this.states.length) return;
@@ -650,11 +676,12 @@ const game = {
     if (this.over || this.busy || this.view !== this.states.length - 1 || this.cur.turn !== this.user)
       return msg("L'indice est disponible quand c'est ton tour.");
     msg("Stockfish réfléchit…");
-    const gid = this.gid;
+    const gid = this.gid, fresh = !this.hint;
     const r = await api("/api/hint", { fen: this.cur.fen });
     if (gid !== this.gid) return;
+    if (fresh) this.aids++;
     this.hint = r.uci; this.render();
-    msg(`Indice : ${r.san}` + (r.weak ? " (moteur de secours, peu fiable)" : ""));
+    msg(`Indice : ${r.san}` + (r.weak ? " (moteur de secours, peu fiable)" : "") + ` · étoiles possibles : ${starsOf(this.aids)}`);
   },
   async resign() {
     if (this.over || !this.ucis.length) return msg("Aucune partie en cours à abandonner.");

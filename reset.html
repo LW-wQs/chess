@@ -15,9 +15,9 @@ pre{white-space:pre-wrap;color:#a9a69f;font-size:.85rem}
 <script>
 const FILES = ["index.html","style.css","app.js","sw.js","manifest.webmanifest","js/backend.js","js/engine.js","js/rules.js","js/store.js","js/book.js",
   "lib/chess.js","lib/stockfish-19-lite-single.js","lib/stockfish-19-lite-single.wasm","data/puzzles.json","icons/icon-192.png","icons/icon-512.png","icons/apple-touch-icon.png"];
-const EXPECTED = 19;
+const EXPECTED = 20;
 const MARKERS = [   // [fichier, texte présent seulement dans la dernière version, où le déposer]
-  ["index.html", "ps-sol", "à la racine"], ["style.css", "hauteur fixe", "à la racine"],
+  ["index.html", "ps-sol", "à la racine"], ["style.css", "étoiles contre les bots", "à la racine"],
   ["js/backend.js", "exploration des problèmes", "dans le dossier js"], ["js/book.js", "isBook", "dans le dossier js"],
   ["js/engine.js", "MultiPV", "dans le dossier js"], ["js/store.js", "export", "dans le dossier js"], ["js/rules.js", "export", "dans le dossier js"],
 ];

@@ -518,3 +518,27 @@ body.inpuzzle .pz-rating { font-size:1.9rem; }
   body.inpuzzle .coach { height:clamp(76px, 10vh, 88px); margin-top:1.5vh; box-sizing:border-box; overflow:hidden; }
   body.inpuzzle .coach .bubble { max-height:100%; overflow-y:auto; box-sizing:border-box; }
 }
+
+/* étoiles contre les bots */
+.star { width:1em; height:1em; fill:rgba(255,255,255,.16); stroke:none; flex:none; }
+.star.on { fill:#f9d03f; filter:drop-shadow(0 1px 0 rgba(0,0,0,.35)); }
+.stars { display:inline-flex; gap:1px; font-size:1.05rem; margin-left:10px; vertical-align:-0.15em; }
+.botbtn .stars.sm { display:flex; justify-content:center; margin:2px 0 0; font-size:.78rem; }
+.endstars { display:flex; justify-content:center; gap:6px; font-size:2.6rem; margin:6px 0 2px; }
+.endstars .star.on { animation:starpop .5s cubic-bezier(.2,1.6,.4,1) both; }
+.endstars .star.on:nth-child(2) { animation-delay:.15s; } .endstars .star.on:nth-child(3) { animation-delay:.3s; }
+@keyframes starpop { from { transform:scale(0) rotate(-40deg); opacity:0; } to { transform:none; opacity:1; } }
+.gstars { margin-left:auto; display:flex; gap:2px; font-size:1.25rem; padding-right:4px; }
+.oppwho { display:flex; flex-direction:column; align-items:center; gap:3px; flex:none; }
+.oppname { font-weight:800; font-size:.78rem; line-height:1.1; text-align:center; max-width:78px; }
+.oppname span { display:block; color:var(--muted); font-weight:700; }
+@media (max-width:1000px) {
+  /* un seul avatar du bot : celui qui parle, avec l'élo dessous */
+  body.ingame #bar-top .avatar, body.ingame #bar-top .pname { display:none; }
+  body.ingame #bar-top { height:22px; }
+  body.ingame #play-game .oppcard { align-items:center; }
+  /* écran qui ne défile pas (Jouer, Problèmes) */
+  html:has(body.fixedtab), body.fixedtab { height:100%; overflow:hidden; overscroll-behavior:none; }
+  body.fixedtab main { height:100dvh; max-height:100dvh; overflow-y:auto; overscroll-behavior:contain; }
+  body.fixedtab.ingame main, body.fixedtab.inpuzzle main { overflow:hidden; }
+}
