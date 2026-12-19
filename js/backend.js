@@ -14,6 +14,50 @@ function puzzles() {
     .then((rows) => rows.map(([id, fen, moves, rating, themes]) => ({ id, fen, moves, rating, themes })));
   return puzzlesP;
 }
+// ----- Niveau estimé par type de problème (thèmes Lichess) : estimation de type « performance » avec 3 problèmes fictifs au niveau global
+const THEME_GROUPS = [
+  ["Phase de jeu", [["opening", "Ouverture"], ["middlegame", "Milieu de partie"], ["endgame", "Finale"]]],
+  ["Tactiques", [["fork", "Fourchette"], ["pin", "Clouage"], ["skewer", "Enfilade"], ["discoveredAttack", "Attaque à la découverte"],
+    ["hangingPiece", "Pièce en prise"], ["sacrifice", "Sacrifice"], ["deflection", "Déviation"], ["attraction", "Attraction"],
+    ["trappedPiece", "Pièce piégée"], ["quietMove", "Coup tranquille"], ["defensiveMove", "Coup défensif"], ["clearance", "Dégagement"],
+    ["interference", "Interférence"], ["intermezzo", "Coup intermédiaire"], ["xRayAttack", "Rayons X"], ["zugzwang", "Zugzwang"],
+    ["exposedKing", "Roi exposé"], ["capturingDefender", "Capture du défenseur"], ["doubleCheck", "Échec double"], ["promotion", "Promotion"]]],
+  ["Mats", [["mate", "Tous les mats"], ["mateIn1", "Mat en 1"], ["mateIn2", "Mat en 2"], ["mateIn3", "Mat en 3"], ["backRankMate", "Mat du couloir"],
+    ["smotheredMate", "Mat étouffé"], ["anastasiaMate", "Mat d'Anastasie"], ["arabianMate", "Mat arabe"], ["hookMate", "Mat du crochet"],
+    ["bodenMate", "Mat de Boden"], ["dovetailMate", "Mat en queue d'aronde"], ["doubleBishopMate", "Mat des deux fous"]]],
+  ["Finales", [["pawnEndgame", "Finales de pions"], ["rookEndgame", "Finales de tours"], ["bishopEndgame", "Finales de fous"],
+    ["knightEndgame", "Finales de cavaliers"], ["queenEndgame", "Finales de dames"], ["queenRookEndgame", "Dame et tour"]]],
+  ["Objectif", [["advantage", "Prendre l'avantage"], ["crushing", "Écraser"], ["equality", "Égaliser"], ["defensiveMove", "Se défendre"]]],
+];
+function themeRatings(prof, all) {
+  const byId = new Map(all.map((p) => [p.id, p])), per = new Map();
+  for (const a of prof.recent) {
+    const p = byId.get(a.id);
+    if (!p || !p.themes) continue;
+    for (const t of new Set(p.themes.split(/\s+/))) { if (!per.has(t)) per.set(t, []); per.get(t).push({ p: p.rating, s: a.solved }); }
+  }
+  const est = (list) => {
+    const items = [...list, ...[0, 1, 2].map(() => ({ p: prof.rating, s: 0.5 }))], tot = items.reduce((x, i) => x + i.s, 0);
+    let lo = 0, hi = 3500;
+    for (let k = 0; k < 40; k++) {
+      const mid = (lo + hi) / 2, e = items.reduce((x, i) => x + 1 / (1 + 10 ** ((i.p - mid) / 400)), 0);
+      if (e < tot) lo = mid; else hi = mid;
+    }
+    return Math.round((lo + hi) / 2);
+  };
+  const out = [];
+  for (const [group, defs] of THEME_GROUPS) {
+    const items = [];
+    for (const [key, label] of defs) {
+      const list = per.get(key);
+      if (!list || list.length < 3 || (group === "Objectif" && key === "defensiveMove")) continue;
+      items.push({ key, label, rating: est(list), n: list.length, pct: Math.round((100 * list.reduce((x, i) => x + i.s, 0)) / list.length) });
+    }
+    if (group === "Tactiques") items.sort((a, b) => b.n - a.n).splice(10);
+    if (items.length) out.push({ group, items });
+  }
+  return out;
+}
 const loadProfile = () => store.get("profile", { rating: 1000, total: 0, solved: 0, recent: [] });
 
 function puzzlePayload(row, rating) {
@@ -68,7 +112,7 @@ async function puzzleFinish({ id, solved }) {
   const rNew = prof.rating + 32 * (s - expected), delta = rNew - prof.rating;
   prof.rating = rNew; prof.total += 1; prof.solved += s;
   prof.recent.push({ id, solved: s, ts: Date.now(), ra: rNew });
-  prof.recent = prof.recent.slice(-200);
+  prof.recent = prof.recent.slice(-1000);
   await store.set("profile", prof);
   return { user_rating: Math.round(rNew), delta: round1(delta) };
 }
@@ -77,8 +121,13 @@ async function stats() {
   const [prof, all] = await Promise.all([loadProfile(), puzzles().catch(() => [])]);
   let streak = 0;
   for (let i = prof.recent.length - 1; i >= 0 && prof.recent[i].solved; i--) streak++;
-  return { rating: Math.round(prof.rating), attempts: prof.total, solved: prof.solved, streak,
-           puzzles_in_db: all.length, history: prof.recent.slice(-50).map((a) => Math.round(a.ra)) };
+  let best = 0, run = 0;
+  for (const a of prof.recent) { run = a.solved ? run + 1 : 0; best = Math.max(best, run); }
+  return { rating: Math.round(prof.rating), attempts: prof.total, solved: prof.solved, streak, best_streak: best,
+           best_rating: Math.round(Math.max(1000, ...prof.recent.map((a) => a.ra))),
+           puzzles_in_db: all.length, history: prof.recent.slice(-50).map((a) => Math.round(a.ra)),
+           points: prof.recent.map((a) => ({ r: Math.round(a.ra), s: a.solved, ts: a.ts })),
+           themes: themeRatings(prof, all) };
 }
 
 // ---------- Analyse ----------
