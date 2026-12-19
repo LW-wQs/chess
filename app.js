@@ -54,7 +54,7 @@ const pieceSvg = (p, cls = "pc") =>
   `<svg class="${cls}" viewBox="0 0 45 45"><use href="#${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}"/></svg>`;
 
 /* ---------- Plateau (clic + glisser-déposer) ---------- */
-const APP_VERSION = 21;
+const APP_VERSION = 22;
 window.APP_VERSION = APP_VERSION;
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ANIM_MS = 190;
@@ -1364,21 +1364,81 @@ document.addEventListener("keydown", (e) => {
 });
 
 /* ---------- Stats ---------- */
+let statsRange = 50;
+const monthFr = (ts) => new Date(ts).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+function smoothPath(pts) {   // courbe lissée (Catmull-Rom → Bézier)
+  let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    d += `C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)},${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(1)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)},${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+function ratingChart(points) {
+  const W = 340, H = 168, L = 38, R = 12, T = 14, B = 24, n = points.length;
+  if (n < 2) return `<div class="nochart">Résous quelques problèmes pour voir ta courbe.</div>`;
+  const vals = points.map((p) => p.r), span = Math.max(80, Math.max(...vals) - Math.min(...vals));
+  const lo = Math.min(...vals) - span * 0.18, hi = Math.max(...vals) + span * 0.18;
+  const x = (i) => L + (i / (n - 1)) * (W - L - R), y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const pts = vals.map((v, i) => [x(i), y(v)]), line = smoothPath(pts);
+  const grid = [0.15, 0.5, 0.85].map((f) => { const v = lo + (hi - lo) * f; return `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="cg"/><text x="${L - 6}" y="${y(v) + 4}" class="ct" text-anchor="end">${Math.round(v / 10) * 10}</text>`; }).join("");
+  const last = pts[n - 1];
+  return `<svg id="rc" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <defs><linearGradient id="rcg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#81b64c" stop-opacity=".42"/><stop offset="1" stop-color="#81b64c" stop-opacity="0"/></linearGradient></defs>
+    ${grid}<path d="${line}L${x(n - 1)},${H - B}L${x(0)},${H - B}Z" fill="url(#rcg)"/>
+    <path d="${line}" fill="none" stroke="#9bd35a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="${L}" y="${H - 5}" class="ct">il y a ${n - 1}</text><text x="${W - R}" y="${H - 5}" class="ct" text-anchor="end">maintenant</text>
+    <g id="rc-cur"><line id="rc-v" x1="${last[0]}" x2="${last[0]}" y1="${T}" y2="${H - B}" class="cv"/><circle id="rc-h" cx="${last[0]}" cy="${last[1]}" r="9" fill="#9bd35a" opacity=".25"/><circle id="rc-d" cx="${last[0]}" cy="${last[1]}" r="4.6" fill="#fff" stroke="#81b64c" stroke-width="2.4"/></g></svg>`;
+}
+function ring(pct, label) {
+  const r = 26, c = 2 * Math.PI * r;
+  return `<svg viewBox="0 0 64 64" class="ring"><circle cx="32" cy="32" r="${r}" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="7"/><circle cx="32" cy="32" r="${r}" fill="none" stroke="#9bd35a" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(c * pct) / 100} ${c}" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle" class="rt">${label}</text></svg>`;
+}
 async function loadStats() {
   const s = await api("/api/stats");
   const pct = s.attempts ? Math.round((100 * s.solved) / s.attempts) : 0;
-  let spark = "";
-  if (s.history.length > 1) {
-    const lo = Math.min(...s.history), hi = Math.max(...s.history), w = 300, h = 60;
-    const pts = s.history.map((v, i) =>
-      `${(i / (s.history.length - 1)) * w},${h - ((v - lo) / (hi - lo || 1)) * (h - 6) - 3}`).join(" ");
-    spark = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="70"><polyline fill="none" stroke="#7fa650" stroke-width="2" points="${pts}"/></svg>`;
+  const pts = (s.points || []).slice(statsRange ? -statsRange : 0);
+  const d = pts.length > 1 ? pts[pts.length - 1].r - pts[0].r : 0;
+  const rated = (s.themes || []).map((g) => `<div class="tgroup"><div class="tg-title">${esc(g.group)}</div>${g.items.map((t) => {
+    const w = Math.max(3, Math.min(100, ((t.rating - 400) / 2600) * 100)), diff = t.rating - s.rating;
+    return `<div class="trow${t.n < 8 ? " weak" : ""}"><div class="tr-top"><span>${esc(t.label)}</span><b>${t.rating}</b></div>
+      <div class="tbar"><i style="width:${w}%"></i><u style="left:${Math.max(0, Math.min(100, ((s.rating - 400) / 2600) * 100))}%"></u></div>
+      <div class="tr-sub">${t.n} problème${t.n > 1 ? "s" : ""} · ${t.pct} % réussis du 1er coup · <em class="${diff >= 0 ? "up" : "down"}">${diff >= 0 ? "+" : ""}${diff} vs ton niveau</em></div></div>`; }).join("")}</div>`).join("");
+  const stars = botStars(), totalStars = BOTS.reduce((a, b) => a + (stars[b.name] || 0), 0);
+  $("#stats").innerHTML = `
+    <div class="card stcard hero2">
+      <div class="st-label">Niveau aux problèmes</div>
+      <div class="st-big"><span id="st-val">${s.rating}</span><span class="st-delta ${d >= 0 ? "up" : "down"}" id="st-delta">${pts.length > 1 ? (d >= 0 ? "▲ " : "▼ ") + Math.abs(d) : ""}</span></div>
+      <div class="st-sub" id="st-sub">${pts.length > 1 ? `sur les ${pts.length - 1} derniers problèmes` : ""}</div>
+      <div class="chartbox">${ratingChart(pts)}</div>
+      <div class="seg3" id="st-range">${[[20, "20"], [50, "50"], [0, "Tout"]].map(([v, l]) => `<button data-n="${v}" class="${statsRange === v ? "sel" : ""}">${l}</button>`).join("")}</div>
+    </div>
+    <div class="kpis">
+      <div class="card kpi">${ring(pct, pct + "%")}<div><b>${s.solved}/${s.attempts}</b><span>réussis du premier coup</span></div></div>
+      <div class="card kpi"><div class="kico">🔥</div><div><b>${s.best_streak || 0}</b><span>meilleure série<br>(actuelle : ${s.streak || 0})</span></div></div>
+      <div class="card kpi"><div class="kico">🏆</div><div><b>${s.best_rating || s.rating}</b><span>meilleur niveau</span></div></div>
+      <div class="card kpi"><div class="kico">🧩</div><div><b>${s.puzzles_in_db}</b><span>problèmes en base</span></div></div>
+    </div>
+    <div class="card stcard"><div class="st-label">Niveau par type de problème</div>
+      ${rated || `<div class="nochart">Pas encore assez de données : il faut au moins 3 problèmes d'un même type.</div>`}
+      <div class="st-note">Estimation d'après tes résultats, avec les thèmes de Lichess. Fiable à partir d'une dizaine de problèmes par type (lignes grisées : peu de données). Le trait blanc marque ton niveau global.</div></div>
+    <div class="card stcard"><div class="st-label">Mes étoiles contre les bots <span class="st-pill">${totalStars}/${BOTS.length * 3}</span></div>
+      <div class="botstats">${BOTS.map((b) => `<div class="bs"><div class="bs-av">${avatarSvg(b.av)}</div><b>${esc(b.name)}</b><small>${esc(b.elo)}</small><span class="stars sm">${starsHtml(stars[b.name] || 0)}</span></div>`).join("")}</div></div>`;
+  $("#st-range").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; statsRange = +b.dataset.n; loadStats(); };
+  const svg = $("#rc");
+  if (svg && pts.length > 1) {
+    const upd = (cx) => {
+      const r = svg.getBoundingClientRect(), W = 340, L = 38, Rr = 12, f = Math.max(0, Math.min(1, ((cx - r.left) / r.width) * W - L) / (W - L - Rr));
+      const i = Math.round(f * (pts.length - 1)), lo = Math.min(...pts.map((p) => p.r)), hi = Math.max(...pts.map((p) => p.r));
+      const span = Math.max(80, hi - lo), a = lo - span * 0.18, b = hi + span * 0.18, px = L + (i / (pts.length - 1)) * (W - L - Rr), py = 14 + (1 - (pts[i].r - a) / (b - a)) * (168 - 14 - 24);
+      for (const id of ["rc-h", "rc-d"]) { $("#" + id).setAttribute("cx", px); $("#" + id).setAttribute("cy", py); }
+      $("#rc-v").setAttribute("x1", px); $("#rc-v").setAttribute("x2", px);
+      $("#st-val").textContent = pts[i].r; $("#st-delta").textContent = ""; $("#st-sub").textContent = pts[i].ts ? monthFr(pts[i].ts) + (pts[i].s ? " · réussi" : " · raté") : "";
+    };
+    svg.addEventListener("pointerdown", (e) => { svg.setPointerCapture(e.pointerId); upd(e.clientX); });
+    svg.addEventListener("pointermove", (e) => { if (e.buttons || e.pointerType === "touch") upd(e.clientX); });
+    svg.addEventListener("pointerup", () => loadStats());
   }
-  $("#stats").innerHTML = `<table>
-    <tr><td>Niveau estimé (problèmes)</td><td>${s.rating}</td></tr>
-    <tr><td>Problèmes tentés</td><td>${s.attempts}</td></tr>
-    <tr><td>Réussis du premier coup</td><td>${s.solved} (${pct} %)</td></tr>
-    <tr><td>Problèmes en base</td><td>${s.puzzles_in_db}</td></tr></table>${spark}`;
 }
 
 /* ---------- Init ---------- */
