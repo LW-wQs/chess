@@ -54,7 +54,7 @@ const pieceSvg = (p, cls = "pc") =>
   `<svg class="${cls}" viewBox="0 0 45 45"><use href="#${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}"/></svg>`;
 
 /* ---------- Plateau (clic + glisser-déposer) ---------- */
-const APP_VERSION = 22;
+const APP_VERSION = 23;
 window.APP_VERSION = APP_VERSION;
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ANIM_MS = 190;
@@ -350,7 +350,7 @@ function layout() {
   const inG = tab === "play" && game.inGame;
   document.body.classList.toggle("ingame", inG);
   document.body.classList.toggle("inpuzzle", tab === "puzzle");
-  document.body.classList.toggle("fixedtab", tab === "play" || tab === "puzzle");   // téléphone : écran qui ne défile pas
+  document.body.classList.toggle("fixedtab", (tab === "play" && inG) || tab === "puzzle");   // téléphone : écran qui ne défile pas
   document.body.classList.toggle("inreview", review);
   if (!review) { document.body.classList.remove("sumopen"); $("#an-sumbg").hidden = true; }
   $("#mh-title").textContent = inG ? `Contre ${game.bot.name}` : review ? "Analyse" : "Problèmes";

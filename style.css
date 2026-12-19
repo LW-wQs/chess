@@ -543,21 +543,6 @@ body.inpuzzle .pz-rating { font-size:1.9rem; }
   body.fixedtab.ingame main, body.fixedtab.inpuzzle main { overflow:hidden; }
 }
 
-/* téléphone : écran de choix compact (11 adversaires sur 2 rangées, tout tient sans défiler) */
-@media (max-width:1000px) {
-  .botgrid { grid-template-columns:repeat(6,1fr); gap:6px; }
-  .botbtn { padding:3px 3px 4px; gap:2px; border-radius:10px; }
-  .botbtn .botav { border-radius:7px; }
-  .botelo { font-size:.68rem; }
-  .botbtn .stars.sm { font-size:.5rem; margin:0; }
-  main.setup .hero { gap:6px; }
-  main.setup .hero-title { font-size:.95rem; }
-  main.setup .bigavatar { width:84px; height:84px; border-radius:14px; }
-  main.setup .bubble { font-size:.88rem; padding:9px 12px; }
-  main.setup .botname { font-size:1.1rem; }
-  main.setup .card-title { margin-bottom:0; }
-  .seg button { padding:6px 4px 7px; font-size:.82rem; }
-  .seg button span { width:30px; height:30px; }
 }
 
 /* ---------- Stats ---------- */
