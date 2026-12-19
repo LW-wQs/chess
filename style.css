@@ -582,3 +582,9 @@ body.inpuzzle .pz-rating { font-size:1.9rem; }
 .bs b { font-size:.8rem; margin-top:4px; } .bs small { color:var(--muted); font-size:.7rem; }
 .bs .stars.sm { display:flex; margin:2px 0 0; font-size:.78rem; }
 @media (max-width:1000px) { #tab-stats .statswrap { padding-bottom:6px; } }
+
+/* barre du bas : le fond descend jusque sous la zone de sécurité de l'iPhone (plus de bande grise) */
+@media (max-width:1000px) {
+  html:has(body.fixedtab), body.fixedtab { height:100dvh; }
+  .mbar::after { content:""; position:absolute; left:0; right:0; top:100%; height:200px; background:var(--side); pointer-events:none; }
+}

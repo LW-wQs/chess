@@ -54,7 +54,7 @@ const pieceSvg = (p, cls = "pc") =>
   `<svg class="${cls}" viewBox="0 0 45 45"><use href="#${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}"/></svg>`;
 
 /* ---------- Plateau (clic + glisser-déposer) ---------- */
-const APP_VERSION = 23;
+const APP_VERSION = 24;
 window.APP_VERSION = APP_VERSION;
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ANIM_MS = 190;
@@ -385,6 +385,8 @@ const BOTS = [
     av: { bg: "#ffd166", skin: "#f2c9a0", hair: "#c0392b", style: "cap", shirt: "#e4572e", mood: "smile" } },
   { name: "Théo", elo: "1000", tag: "J'aime bien les échecs, mais les clouages me font encore peur.",
     av: { bg: "#caf0f8", skin: "#c68a5c", hair: "#0077b6", style: "cap", shirt: "#ffb703", mood: "smirk" } },
+  { name: "Élise", elo: "1200", tag: "Mon grand-père m'a appris à jouer… et il trichait un peu.",
+    av: { bg: "#fde2e4", skin: "#e8b896", hair: "#b5461b", style: "short", shirt: "#5f8f7c", mood: "smile", eye: "#4a7c59" } },
   { name: "Camille", elo: "1350", tag: "Je joue vite et sans trop réfléchir… on y va ?",
     av: { bg: "#cdeac0", skin: "#f6d3b5", hair: "#3b2a20", style: "long", shirt: "#3a86ff", eye: "#4a7c59" } },
   { name: "Hugo", elo: "1500", tag: "Je connais quelques pièges d'ouverture. Attention !",
@@ -460,7 +462,7 @@ const botStars = () => { try { return JSON.parse(localStorage.getItem("botstars"
 
 const game = {
   aids: 0, earned: 0, newRecord: false,
-  user: "white", level: 4, states: [], sans: [], ucis: [], view: 0, gid: 0,
+  user: "white", level: 5, states: [], sans: [], ucis: [], view: 0, gid: 0,
   saved: true, over: true, busy: false, hint: null, resigned: false,
   endModal: false, savedId: null, savePromise: null,
   inGame: false, botIdx: BOTS.findIndex((b) => b.name === "Hugo"), colorChoice: "white", initial: null, premove: null, preDests: null,
@@ -1119,7 +1121,7 @@ const SPOKEN = { N: "cavalier", B: "fou", R: "tour", Q: "dame", K: "roi" };
 const GROUPS = [["P", "Pions"], ["N", "Cavaliers"], ["B", "Fous"], ["R", "Tours"], ["Q", "Dame"], ["K", "Roi"]];
 
 const blind = {
-  botIdx: BOTS.findIndex((b) => b.name === "Hugo"), colorChoice: "white", voice: false, french: true, user: "white", level: 4,
+  botIdx: BOTS.findIndex((b) => b.name === "Hugo"), colorChoice: "white", voice: false, french: true, user: "white", level: 5,
   states: [], sans: [], ucis: [], legal: [], gid: 0, inGame: false, over: true, busy: false,
   resigned: false, showBoard: false, showHist: false, saved: true, savedId: null, savePromise: null,
   get cur() { return this.states[this.states.length - 1]; },
