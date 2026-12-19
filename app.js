@@ -54,7 +54,7 @@ const pieceSvg = (p, cls = "pc") =>
   `<svg class="${cls}" viewBox="0 0 45 45"><use href="#${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}"/></svg>`;
 
 /* ---------- Plateau (clic + glisser-déposer) ---------- */
-const APP_VERSION = 24;
+const APP_VERSION = 25;
 window.APP_VERSION = APP_VERSION;
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ANIM_MS = 190;
@@ -402,7 +402,21 @@ const BOTS = [
   { name: "Maître Yann", elo: "2600", tag: "J'ai vu bien des parties… montre-moi ce que tu vaux.",
     av: { bg: "#f4d6cc", skin: "#d9a37a", style: "bald", shirt: "#264653", beard: "#f2f2f2", glasses: "#c9a227", mood: "calm" } },
   { name: "Stockfish", elo: "3000+", tag: "Bip boup. Je ne fais jamais d'erreur. Bonne chance !", av: { robot: true } },
+  // Bot « Humain » : toujours en DERNIER (les niveaux du moteur suivent l'ordre des autres bots). Son Elo se règle au curseur.
+  { name: "Humain", elo: "1200", human: true, tag: "Je joue comme les vrais joueurs de ton niveau. Règle mon Elo avec le curseur !",
+    av: { bg: "#e3e6ff", skin: "#ecc3a0", hair: "#4a3b32", style: "short", shirt: "#6c63d9", mood: "smile", eye: "#5b6fb5" } },
 ];
+const HUMAN = BOTS.length - 1, HUMAN_MIN = 600, HUMAN_MAX = 2200;
+const humanElo = () => { try { const v = parseInt(localStorage.getItem("humanelo"), 10); if (v >= HUMAN_MIN && v <= HUMAN_MAX) return v; } catch (_) {} return 1200; };
+const setHumanElo = (v) => { v = Math.max(HUMAN_MIN, Math.min(HUMAN_MAX, Math.round(v / 100) * 100)); BOTS[HUMAN].elo = String(v); try { localStorage.setItem("humanelo", String(v)); } catch (_) {} };
+setHumanElo(humanElo());
+// Arguments envoyés au moteur : pour « Humain », livre d'ouvertures (Elo Lichess ≈ Elo + 150) puis moteur au niveau le plus proche.
+function botArgs(i) {
+  if (i !== HUMAN) return { level: i };
+  const elo = +BOTS[HUMAN].elo; let best = 0, gap = 1e9;
+  BOTS.forEach((b, j) => { if (b.human) return; const g = Math.abs(parseInt(b.elo, 10) - elo); if (g < gap) { gap = g; best = j; } });
+  return { level: best, book: elo + 150 };
+}
 const USER_AV = { bg: "#d9d7cf", skin: "#e8b98f", hair: "#5a3825", style: "short", shirt: "#81b64c" };
 const COACH_AV = { bg: "#ffe0b2", skin: "#e8b98f", hair: "#d9d7cf", style: "short", shirt: "#81b64c", beard: "#d9d7cf", glasses: true };
 
@@ -482,8 +496,12 @@ const game = {
     $("#bot-big").innerHTML = avatarSvg(b.av);
     $("#bot-bubble").textContent = b.tag;
     const st = botStars();
-    $("#bot-name").innerHTML = `<b>${esc(b.name)}</b><span>${esc(b.elo)}</span><span class="stars">${starsHtml(st[b.name] || 0)}</span>`;
-    $("#bot-grid").innerHTML = BOTS.map((x, i) => `<button class="botbtn${i === this.botIdx ? " sel" : ""}" data-bot="${i}" title="${esc(x.name)}"><span class="botav">${avatarSvg(x.av)}</span><span class="botelo">${esc(x.elo)}</span><span class="stars sm">${starsHtml(st[x.name] || 0)}</span></button>`).join("");
+    $("#bot-name").innerHTML = `<b>${esc(b.name)}</b><span>${esc(b.elo)}</span>` + (b.human ? "" : `<span class="stars">${starsHtml(st[b.name] || 0)}</span>`);
+    $("#human-ctl").hidden = !b.human;
+    if (b.human) { $("#human-elo").value = b.elo; $("#human-val").textContent = b.elo; }
+    $("#bot-grid").innerHTML = BOTS.map((x, i) => x.human
+      ? `<button class="botbtn human${i === this.botIdx ? " sel" : ""}" data-bot="${i}" title="${esc(x.name)}"><span class="botav">${avatarSvg(x.av)}</span><span class="hname"><b>${esc(x.name)}</b><small>Joue comme un vrai joueur · Elo réglable</small></span><span class="botelo">${esc(x.elo)}</span></button>`
+      : `<button class="botbtn${i === this.botIdx ? " sel" : ""}" data-bot="${i}" title="${esc(x.name)}"><span class="botav">${avatarSvg(x.av)}</span><span class="botelo">${esc(x.elo)}</span><span class="stars sm">${starsHtml(st[x.name] || 0)}</span></button>`).join("");
     document.querySelectorAll("#color-seg button").forEach((btn) => btn.classList.toggle("sel", btn.dataset.c === this.colorChoice));
   },
   async preview() {  // plateau de départ visible pendant le choix de l'adversaire
@@ -600,9 +618,9 @@ const game = {
       const o = this.outcome();
       if (o && o.kind === "win") {
         this.earned = starsOf(this.aids);
-        const all = botStars(), prev = all[this.bot.name] || 0;
+        const all = botStars(), key = this.bot.human ? `Humain ${this.bot.elo}` : this.bot.name, prev = all[key] || 0;
         this.newRecord = this.earned > prev;
-        if (this.newRecord) { all[this.bot.name] = this.earned; try { localStorage.setItem("botstars", JSON.stringify(all)); } catch (_) {} }
+        if (this.newRecord) { all[key] = this.earned; try { localStorage.setItem("botstars", JSON.stringify(all)); } catch (_) {} }
       }
       const gid = this.gid;
       setTimeout(() => { if (gid === this.gid) { this.endModal = true; this.render(); } }, 700);
@@ -634,7 +652,7 @@ const game = {
     const gid = this.gid; this.busy = true; this.premove = null; this.render();
     this.loadPre();
     await sleep(250);
-    const r = await api("/api/bot_move", { fen: this.cur.fen, level: this.level });
+    const r = await api("/api/bot_move", { fen: this.cur.fen, ...botArgs(this.level) });
     if (gid !== this.gid) return;
     this.push(r); this.busy = false; this.preDests = null;
     // exécute le pré-coup s'il est toujours possible
@@ -701,6 +719,9 @@ const game = {
 };
 $("#new-game").onclick = () => game.start().catch((e) => msg(e.message, "bad"));
 $("#new-from-game").onclick = () => game.leave().catch((e) => msg(e.message, "bad"));
+$("#human-elo").oninput = (e) => {
+  setHumanElo(+e.target.value); game.renderPicker(); game.preview();
+};
 $("#bot-grid").onclick = (e) => {
   const t = e.target.closest(".botbtn"); if (!t) return;
   game.botIdx = +t.dataset.bot; game.savePrefs(); game.renderPicker(); game.preview();
@@ -1150,7 +1171,7 @@ const blind = {
   loadPrefs() {
     try {
       const p = JSON.parse(localStorage.getItem("blind") || "{}");
-      { const k = BOTS.findIndex((b) => b.name === p.botName); if (k >= 0) this.botIdx = k; }
+      { const k = BOTS.findIndex((b) => b.name === p.botName && !b.human); if (k >= 0) this.botIdx = k; }
       if (["white", "black", "random"].includes(p.color)) this.colorChoice = p.color;
       if (typeof p.voice === "boolean") this.voice = p.voice;
       if (typeof p.french === "boolean") this.french = p.french;
@@ -1164,7 +1185,7 @@ const blind = {
     $("#bl-big").innerHTML = avatarSvg(b.av);
     $("#bl-bubble").textContent = b.tag;
     $("#bl-name").innerHTML = `<b>${esc(b.name)}</b><span>${esc(b.elo)}</span>`;
-    $("#bl-grid").innerHTML = BOTS.map((x, i) => `<button class="botbtn${i === this.botIdx ? " sel" : ""}" data-bot="${i}" title="${esc(x.name)}"><span class="botav">${avatarSvg(x.av)}</span><span class="botelo">${esc(x.elo)}</span></button>`).join("");
+    $("#bl-grid").innerHTML = BOTS.map((x, i) => x.human ? "" : `<button class="botbtn${i === this.botIdx ? " sel" : ""}" data-bot="${i}" title="${esc(x.name)}"><span class="botav">${avatarSvg(x.av)}</span><span class="botelo">${esc(x.elo)}</span></button>`).join("");
     document.querySelectorAll("#bl-seg button").forEach((btn) => btn.classList.toggle("sel", btn.dataset.c === this.colorChoice));
     $("#bl-voice").checked = this.voice; $("#bl-fr").checked = this.french;
   },
@@ -1216,7 +1237,7 @@ const blind = {
   async botTurn() {
     const gid = this.gid; this.busy = true; this.render();
     await sleep(350);
-    const r = await api("/api/bot_move", { fen: this.cur.fen, level: this.level });
+    const r = await api("/api/bot_move", { fen: this.cur.fen, ...botArgs(this.level) });
     if (gid !== this.gid) return;
     this.push(r);
     const san = this.fmt(r.san);
@@ -1406,7 +1427,7 @@ async function loadStats() {
     return `<div class="trow${t.n < 8 ? " weak" : ""}"><div class="tr-top"><span>${esc(t.label)}</span><b>${t.rating}</b></div>
       <div class="tbar"><i style="width:${w}%"></i><u style="left:${Math.max(0, Math.min(100, ((s.rating - 400) / 2600) * 100))}%"></u></div>
       <div class="tr-sub">${t.n} problème${t.n > 1 ? "s" : ""} · ${t.pct} % réussis du 1er coup · <em class="${diff >= 0 ? "up" : "down"}">${diff >= 0 ? "+" : ""}${diff} vs ton niveau</em></div></div>`; }).join("")}</div>`).join("");
-  const stars = botStars(), totalStars = BOTS.reduce((a, b) => a + (stars[b.name] || 0), 0);
+  const stars = botStars(), totalStars = BOTS.filter((b) => !b.human).reduce((a, b) => a + (stars[b.name] || 0), 0);
   $("#stats").innerHTML = `
     <div class="card stcard hero2">
       <div class="st-label">Niveau aux problèmes</div>
@@ -1424,8 +1445,8 @@ async function loadStats() {
     <div class="card stcard"><div class="st-label">Niveau par type de problème</div>
       ${rated || `<div class="nochart">Pas encore assez de données : il faut au moins 3 problèmes d'un même type.</div>`}
       <div class="st-note">Estimation d'après tes résultats, avec les thèmes de Lichess. Fiable à partir d'une dizaine de problèmes par type (lignes grisées : peu de données). Le trait blanc marque ton niveau global.</div></div>
-    <div class="card stcard"><div class="st-label">Mes étoiles contre les bots <span class="st-pill">${totalStars}/${BOTS.length * 3}</span></div>
-      <div class="botstats">${BOTS.map((b) => `<div class="bs"><div class="bs-av">${avatarSvg(b.av)}</div><b>${esc(b.name)}</b><small>${esc(b.elo)}</small><span class="stars sm">${starsHtml(stars[b.name] || 0)}</span></div>`).join("")}</div></div>`;
+    <div class="card stcard"><div class="st-label">Mes étoiles contre les bots <span class="st-pill">${totalStars}/${(BOTS.length - 1) * 3}</span></div>
+      <div class="botstats">${BOTS.filter((b) => !b.human).map((b) => `<div class="bs"><div class="bs-av">${avatarSvg(b.av)}</div><b>${esc(b.name)}</b><small>${esc(b.elo)}</small><span class="stars sm">${starsHtml(stars[b.name] || 0)}</span></div>`).join("")}</div></div>`;
   $("#st-range").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; statsRange = +b.dataset.n; loadStats(); };
   const svg = $("#rc");
   if (svg && pts.length > 1) {

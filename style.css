@@ -588,3 +588,15 @@ body.inpuzzle .pz-rating { font-size:1.9rem; }
   html:has(body.fixedtab), body.fixedtab { height:100dvh; }
   .mbar::after { content:""; position:absolute; left:0; right:0; top:100%; height:200px; background:var(--side); pointer-events:none; }
 }
+
+/* Bot « Humain » : ligne pleine largeur sous la grille + curseur d'Elo */
+.botbtn.human { grid-column:1/-1; flex-direction:row; align-items:center; gap:12px; padding:8px 12px; }
+.botbtn.human .botav { width:46px; flex:none; }
+.botbtn.human .hname { flex:1; text-align:left; display:flex; flex-direction:column; }
+.botbtn.human .hname b { font-size:1rem; }
+.botbtn.human .hname small { color:var(--muted); font-size:.74rem; }
+.botbtn.human .botelo { font-size:1.05rem; }
+.humanctl { display:flex; align-items:center; gap:12px; margin-top:10px; color:var(--muted); font-size:.85rem; font-weight:600; }
+.humanctl[hidden] { display:none; }
+.humanctl input { flex:1; accent-color:var(--accent); height:32px; }
+.humanctl b { color:#fff; min-width:2.6em; text-align:right; font-size:1.05rem; }
