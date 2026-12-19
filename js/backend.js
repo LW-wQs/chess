@@ -348,7 +348,7 @@ const ROUTES = [
   ["POST", /^\/api\/bot_move$/, async (_, b) => {
     const ch = needBoard(b.fen);
     if (ch.isGameOver()) bad("Partie terminée");
-    const r = await stockfish.botMove(ch.fen(), parseInt(b.level ?? 4, 10), ch.moves({ verbose: true }).map(uciOf));
+    const r = await stockfish.botMove(ch.fen(), parseInt(b.level ?? 5, 10), ch.moves({ verbose: true }).map(uciOf));
     const uci = r.best || bad("Pas de coup");
     const san = sanOf(ch, uci); playUci(ch, uci);
     return { san, uci, ...state(ch) };

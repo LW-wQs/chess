@@ -6,14 +6,15 @@ export const LEVELS = [
   { name: "1 - Bébé (~400)", elo: 400, depth: 1, mpv: 10, temp: 700, rnd: 0.55 },
   { name: "2 - Débutant (~800)", elo: 800, depth: 1, mpv: 8, temp: 300, rnd: 0.3 },
   { name: "3 - Novice (~1000)", elo: 1000, depth: 2, mpv: 7, temp: 180, rnd: 0.15 },
-  { name: "4 - Joueur occasionnel (~1350)", elo: 1350, depth: 3, mpv: 6, temp: 105, rnd: 0.07 },
-  { name: "5 - Amateur (~1500)", elo: 1500, depth: 4, mpv: 5, temp: 75, rnd: 0.03 },
-  { name: "6 - Club (~1700)", elo: 1700, depth: 5, mpv: 4, temp: 45, rnd: 0 },
-  { name: "7 - Confirmé (~1900)", elo: 1900, depth: 6, mpv: 3, temp: 38, rnd: 0 },
-  { name: "8 - Expert (~2200)", elo: 2200 },
-  { name: "9 - Candidat (~2400)", elo: 2400 },
-  { name: "10 - Maître (~2600)", elo: 2600 },
-  { name: "11 - Maximum", elo: 3190 },
+  { name: "4 - Intermédiaire (~1200)", elo: 1200, depth: 3, mpv: 6, temp: 135, rnd: 0.1 },
+  { name: "5 - Joueur occasionnel (~1350)", elo: 1350, depth: 3, mpv: 6, temp: 105, rnd: 0.07 },
+  { name: "6 - Amateur (~1500)", elo: 1500, depth: 4, mpv: 5, temp: 75, rnd: 0.03 },
+  { name: "7 - Club (~1700)", elo: 1700, depth: 5, mpv: 4, temp: 45, rnd: 0 },
+  { name: "8 - Confirmé (~1900)", elo: 1900, depth: 6, mpv: 3, temp: 38, rnd: 0 },
+  { name: "9 - Expert (~2200)", elo: 2200 },
+  { name: "10 - Candidat (~2400)", elo: 2400 },
+  { name: "11 - Maître (~2600)", elo: 2600 },
+  { name: "12 - Maximum", elo: 3190 },
 ];
 
 const FULL = { "UCI_LimitStrength": "false", "Skill Level": 20 };
