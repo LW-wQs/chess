@@ -54,7 +54,7 @@ const pieceSvg = (p, cls = "pc") =>
   `<svg class="${cls}" viewBox="0 0 45 45"><use href="#${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}"/></svg>`;
 
 /* ---------- Plateau (clic + glisser-déposer) ---------- */
-const APP_VERSION = 20;
+const APP_VERSION = 21;
 window.APP_VERSION = APP_VERSION;
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ANIM_MS = 190;
@@ -379,8 +379,12 @@ function showTab(t) {
 /* ---------- Partie contre le bot ---------- */
 /* ---------- Adversaires et avatars (dessins originaux) ---------- */
 const BOTS = [
+  { name: "Lila", elo: "400", tag: "Euh… les cavaliers, ça saute, c'est ça ? On essaie !",
+    av: { bg: "#e4d4f8", skin: "#f6d3b5", hair: "#6a4c93", style: "bob", shirt: "#8ecae6", mood: "smile", eye: "#5a7fb0" } },
   { name: "Pierrot", elo: "800", tag: "Salut ! Je viens d'apprendre à jouer, sois indulgent avec moi.",
     av: { bg: "#ffd166", skin: "#f2c9a0", hair: "#c0392b", style: "cap", shirt: "#e4572e", mood: "smile" } },
+  { name: "Théo", elo: "1000", tag: "J'aime bien les échecs, mais les clouages me font encore peur.",
+    av: { bg: "#caf0f8", skin: "#c68a5c", hair: "#0077b6", style: "cap", shirt: "#ffb703", mood: "smirk" } },
   { name: "Camille", elo: "1350", tag: "Je joue vite et sans trop réfléchir… on y va ?",
     av: { bg: "#cdeac0", skin: "#f6d3b5", hair: "#3b2a20", style: "long", shirt: "#3a86ff", eye: "#4a7c59" } },
   { name: "Hugo", elo: "1500", tag: "Je connais quelques pièges d'ouverture. Attention !",
@@ -391,6 +395,8 @@ const BOTS = [
     av: { bg: "#ffe5b4", skin: "#f0c7a0", hair: "#8d8d8d", style: "short", shirt: "#6d597a", beard: "#9a9a9a", mood: "calm" } },
   { name: "Sofia", elo: "2200", tag: "Les finales sont mon terrain de jeu préféré.",
     av: { bg: "#d8f3dc", skin: "#f6d3b5", hair: "#7b3f1d", style: "bob", shirt: "#e76f51", glasses: "#b5446e" } },
+  { name: "Victor", elo: "2400", tag: "Une partie sérieuse ? Je suis ton homme.",
+    av: { bg: "#e0e7ff", skin: "#e0ac82", hair: "#2b2118", style: "short", shirt: "#1d3557", glasses: "#222", beard: "#3a2d22", mood: "calm" } },
   { name: "Maître Yann", elo: "2600", tag: "J'ai vu bien des parties… montre-moi ce que tu vaux.",
     av: { bg: "#f4d6cc", skin: "#d9a37a", style: "bald", shirt: "#264653", beard: "#f2f2f2", glasses: "#c9a227", mood: "calm" } },
   { name: "Stockfish", elo: "3000+", tag: "Bip boup. Je ne fais jamais d'erreur. Bonne chance !", av: { robot: true } },
@@ -454,19 +460,19 @@ const botStars = () => { try { return JSON.parse(localStorage.getItem("botstars"
 
 const game = {
   aids: 0, earned: 0, newRecord: false,
-  user: "white", level: 2, states: [], sans: [], ucis: [], view: 0, gid: 0,
+  user: "white", level: 4, states: [], sans: [], ucis: [], view: 0, gid: 0,
   saved: true, over: true, busy: false, hint: null, resigned: false,
   endModal: false, savedId: null, savePromise: null,
-  inGame: false, botIdx: 2, colorChoice: "white", initial: null, premove: null, preDests: null,
+  inGame: false, botIdx: BOTS.findIndex((b) => b.name === "Hugo"), colorChoice: "white", initial: null, premove: null, preDests: null,
   get bot() { return BOTS[this.level]; },
   loadPrefs() {
     try {
       const p = JSON.parse(localStorage.getItem("play") || "{}");
-      if (BOTS[p.bot]) this.botIdx = p.bot;
+      { const k = BOTS.findIndex((b) => b.name === p.botName); if (k >= 0) this.botIdx = k; }
       if (["white", "black", "random"].includes(p.color)) this.colorChoice = p.color;
     } catch (_) {}
   },
-  savePrefs() { try { localStorage.setItem("play", JSON.stringify({ bot: this.botIdx, color: this.colorChoice })); } catch (_) {} },
+  savePrefs() { try { localStorage.setItem("play", JSON.stringify({ botName: BOTS[this.botIdx].name, color: this.colorChoice })); } catch (_) {} },
   showPanel() { $("#play-setup").hidden = this.inGame; $("#play-game").hidden = !this.inGame; layout(); window.scrollTo(0, 0); },
   setBubble(t) { $("#opp-bubble").textContent = t; },
   renderPicker() {
@@ -1113,7 +1119,7 @@ const SPOKEN = { N: "cavalier", B: "fou", R: "tour", Q: "dame", K: "roi" };
 const GROUPS = [["P", "Pions"], ["N", "Cavaliers"], ["B", "Fous"], ["R", "Tours"], ["Q", "Dame"], ["K", "Roi"]];
 
 const blind = {
-  botIdx: 2, colorChoice: "white", voice: false, french: true, user: "white", level: 2,
+  botIdx: BOTS.findIndex((b) => b.name === "Hugo"), colorChoice: "white", voice: false, french: true, user: "white", level: 4,
   states: [], sans: [], ucis: [], legal: [], gid: 0, inGame: false, over: true, busy: false,
   resigned: false, showBoard: false, showHist: false, saved: true, savedId: null, savePromise: null,
   get cur() { return this.states[this.states.length - 1]; },
@@ -1142,14 +1148,14 @@ const blind = {
   loadPrefs() {
     try {
       const p = JSON.parse(localStorage.getItem("blind") || "{}");
-      if (BOTS[p.bot]) this.botIdx = p.bot;
+      { const k = BOTS.findIndex((b) => b.name === p.botName); if (k >= 0) this.botIdx = k; }
       if (["white", "black", "random"].includes(p.color)) this.colorChoice = p.color;
       if (typeof p.voice === "boolean") this.voice = p.voice;
       if (typeof p.french === "boolean") this.french = p.french;
     } catch (_) {}
   },
   savePrefs() {
-    try { localStorage.setItem("blind", JSON.stringify({ bot: this.botIdx, color: this.colorChoice, voice: this.voice, french: this.french })); } catch (_) {}
+    try { localStorage.setItem("blind", JSON.stringify({ botName: BOTS[this.botIdx].name, color: this.colorChoice, voice: this.voice, french: this.french })); } catch (_) {}
   },
   renderPicker() {
     const b = BOTS[this.botIdx];
