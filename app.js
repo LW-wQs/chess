@@ -54,7 +54,7 @@ const pieceSvg = (p, cls = "pc") =>
   `<svg class="${cls}" viewBox="0 0 45 45"><use href="#${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}"/></svg>`;
 
 /* ---------- Plateau (clic + glisser-déposer) ---------- */
-const APP_VERSION = 27;
+const APP_VERSION = 28;
 window.APP_VERSION = APP_VERSION;
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ANIM_MS = 190;
@@ -800,7 +800,7 @@ const puzzle = {
       const e = h[this.view];
       const live = this.view === h.length - 1;
       const ex = this.canExplore();
-      const hv = live && this.hintInfo && this.state && this.hintInfo.fen === this.state.fen ? this.hintInfo : null;   // indice en cours sur cette position
+      const hv = this.hintInfo && this.hintInfo.fen === e.d.fen ? this.hintInfo : null;   // indice en cours sur cette position
       this.draw(e.d, { last: e.last, arrow: e.arrow || (hv && hv.arrow ? hv.uci : null), hintSq: hv ? hv.uci.slice(0, 2) : null, interactive: !this.busy && (ex || (live && !this.finished)),
         badges: e.cls && e.last ? { [e.last.slice(2, 4)]: e.cls } : (this.finished && live && !this.branch && e.last ? { [e.last.slice(2, 4)]: "ok" } : undefined),
         tint: e.cls && e.last ? { sqs: [e.last.slice(0, 2), e.last.slice(2, 4)], color: CLSDEF[e.cls][3] } : null });
@@ -814,6 +814,7 @@ const puzzle = {
   go(v) {   // flèches ‹ › : revoir les coups, y compris le premier coup de l'adversaire
     if (this.busy || !this.p) return;
     const h = this.hist, w = this.wrong, max = h.length - 1 + (w ? 1 : 0);
+    this.hintInfo = null;
     this.view = Math.max(0, Math.min(max, v)); this.show();
     if (w && this.view === h.length) msg("Ce n'est pas le meilleur coup.", "bad");
     else if (w && this.view === h.length - 1) { this.setTrait(); msg("Essaie un autre coup."); }
@@ -830,6 +831,7 @@ const puzzle = {
   setBranch(on) { $("#back-main").hidden = !on; },
   backToMain() {
     if (!this.branch) return;
+    this.hintInfo = null;
     this.hist = this.branch.main; this.view = this.branch.base; this.branch = null;
     this.setBranch(false); this.show(); this.setTrait(); msg("Retour à la solution du problème.");
   },
@@ -866,7 +868,11 @@ const puzzle = {
     this.busy = true;
     try {
       const e = this.hist[this.view], ev = await this.evalOf(e.d.fen);
-      if (ev.best) { e.arrow = ev.best; msg(`Meilleur coup : ${ev.san} (évaluation ${this.fmtEval(ev.cp)})`); }
+      if (ev.best) {   // même principe que l'indice normal : 1er clic = la pièce, 2e clic = + la flèche, 3e = la pièce seule…
+        const fen = e.d.fen, step = this.hintInfo && this.hintInfo.fen === fen ? this.hintInfo.step + 1 : 0;
+        this.hintInfo = { fen, uci: ev.best, step, arrow: step % 2 === 1 };
+        msg(this.hintInfo.arrow ? `Meilleur coup : ${ev.san} (évaluation ${this.fmtEval(ev.cp)})` : "Indice : joue cette pièce.");
+      }
       else msg(ev.over === "mat" ? "Échec et mat." : "Partie terminée.");
     } catch (err) { msg(err.message, "bad"); }
     this.busy = false; this.show();
@@ -878,13 +884,14 @@ const puzzle = {
   syncWrong() { document.body.classList.toggle("pz-wrong", !!this.wrong && this.view === this.hist.length); $("#retry").hidden = !this.wrong; },
   retry() {   // recommence depuis la position avant l'erreur
     if (!this.wrong) return;
+    this.hintInfo = null;
     this.wrong = null; this.syncWrong(); this.redraw(); this.setTrait(); msg("Trouve le meilleur coup.");
   },
   async solution() {
     if (!this.p || this.finished || this.busy) return;
     this.busy = true;
     try {
-      this.wrong = null; this.syncWrong();
+      this.wrong = null; this.syncWrong(); this.hintInfo = null;
       const h = await api("/api/puzzle/hint", { id: this.p.id, ply: this.ply });
       const pl = await api("/api/play", { fen: this.state.fen, uci: h.uci });
       await this.fail();
@@ -942,6 +949,7 @@ const puzzle = {
     } catch (e) { msg(e.message, "bad"); this.busy = false; }
   },
   async onMove(uci) {
+    this.hintInfo = null;   // un coup joué : l'indice repart de zéro
     if (this.canExplore()) return this.explore(uci);
     if (this.busy || this.view !== this.hist.length - 1) return;
     this.busy = true;
