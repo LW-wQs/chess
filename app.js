@@ -54,7 +54,7 @@ const pieceSvg = (p, cls = "pc") =>
   `<svg class="${cls}" viewBox="0 0 45 45"><use href="#${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}"/></svg>`;
 
 /* ---------- Plateau (clic + glisser-déposer) ---------- */
-const APP_VERSION = 29;
+const APP_VERSION = 30;
 window.APP_VERSION = APP_VERSION;
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ANIM_MS = 190;
@@ -269,9 +269,22 @@ class Board {
       return [(white ? f : 7 - f) + 0.5, (white ? 7 - r : r) + 0.5];
     };
     const [x1, y1] = pt(this.arrow.slice(0, 2)), [x2, y2] = pt(this.arrow.slice(2, 4));
+    const dx = x2 - x1, dy = y2 - y1, knight = Math.min(Math.abs(dx), Math.abs(dy)) > .4 && Math.abs(Math.abs(dx) - Math.abs(dy)) > .4 && Math.max(Math.abs(dx), Math.abs(dy)) < 2.6;
+    // flèche fine à pointe triangulaire (forme pleine, une seule opacité : pas de zone plus foncée au croisement) ; cavalier : flèche en L
+    const W = .13, HL = .34, HW = .24, GAP0 = .2, GAP1 = .1;
+    const pts = knight ? [[x1, y1], Math.abs(dy) > Math.abs(dx) ? [x1, y2] : [x2, y1], [x2, y2]] : [[x1, y1], [x2, y2]];
+    const unit = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+    const u0 = unit(pts[0], pts[1]), n = pts.length, uN = unit(pts[n - 2], pts[n - 1]);
+    const start = [pts[0][0] + u0[0] * GAP0, pts[0][1] + u0[1] * GAP0];
+    const tip = [pts[n - 1][0] - uN[0] * GAP1, pts[n - 1][1] - uN[1] * GAP1];
+    const base = [tip[0] - uN[0] * HL, tip[1] - uN[1] * HL];
+    const path = [start, ...pts.slice(1, n - 1), base].map((p, k) => (k ? "L" : "M") + p[0].toFixed(3) + "," + p[1].toFixed(3)).join(" ");
+    const nx = -uN[1], ny = uN[0];
+    const head = [tip, [base[0] + nx * HW, base[1] + ny * HW], [base[0] - nx * HW, base[1] - ny * HW]].map((p) => p[0].toFixed(3) + "," + p[1].toFixed(3)).join(" ");
     this.root.insertAdjacentHTML("beforeend",
-      `<svg class="arrow" viewBox="0 0 8 8"><defs><marker id="ah" markerWidth="4" markerHeight="4" refX="2.2" refY="2" orient="auto"><path d="M0,0 L4,2 L0,4 z" fill="rgba(30,140,70,.92)"/></marker></defs>` +
-      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="rgba(30,140,70,.85)" stroke-width=".18" marker-end="url(#ah)"/></svg>`);
+      `<svg class="arrow" viewBox="0 0 8 8"><g opacity=".82" fill="#2f9e5b" stroke="none">` +
+      `<path d="${path}" fill="none" stroke="#2f9e5b" stroke-width="${W}" stroke-linejoin="round" stroke-linecap="butt"/>` +
+      `<polygon points="${head}"/></g></svg>`);
   }
 }
 
