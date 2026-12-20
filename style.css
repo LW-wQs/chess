@@ -630,4 +630,3 @@ body.inpuzzle .pz-rating { font-size:1.9rem; }
 /* barre du bas des problèmes : même couleur sous la barre, quoi que fasse la barre d'adresse de Safari */
 @media (max-width:1000px) { html:has(body.fixedtab) { background:var(--side); } }
 
-#an-arrows.on { background:var(--accent); color:#fff; }

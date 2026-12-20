@@ -16,7 +16,7 @@ const msg = (text, cls = "") => {
 };
 
 /* ---------- Réglages (sauvegardés dans le navigateur) ---------- */
-const DEFAULTS = { legal: true, coords: true, lastMove: true, autoQueen: false, theme: "green" };
+const DEFAULTS = { legal: true, coords: true, lastMove: true, autoQueen: false, bestArrows: false, theme: "green" };
 const THEMES = { green: ["#eeeed2", "#769656"], brown: ["#f0d9b5", "#b58863"], blue: ["#dee3e6", "#8ca2ad"] };
 let settings = { ...DEFAULTS };
 try { settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("settings") || "{}") }; } catch (_) {}
@@ -54,7 +54,7 @@ const pieceSvg = (p, cls = "pc") =>
   `<svg class="${cls}" viewBox="0 0 45 45"><use href="#${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}"/></svg>`;
 
 /* ---------- Plateau (clic + glisser-déposer) ---------- */
-const APP_VERSION = 28;
+const APP_VERSION = 29;
 window.APP_VERSION = APP_VERSION;
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ANIM_MS = 190;
@@ -1031,9 +1031,7 @@ const winPct = (cp) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
 
 const analysis = {
   reviewing: false, d: null, ply: 0, showBest: false, orient: "white",
-  arrows: (() => { try { return localStorage.getItem("anarrows") === "1"; } catch (_) { return false; } })(),   // flèches du meilleur coup (option)
   bestAt(p) { const n = this.d.moves[p]; return n ? { uci: n.best_uci || n.uci, san: n.best_san || n.san } : null; },   // meilleur coup depuis la position p
-  toggleArrows() { this.arrows = !this.arrows; try { localStorage.setItem("anarrows", this.arrows ? "1" : "0"); } catch (_) {} this.render(); },
   resume() { if (this.reviewing) this.render(); else this.loadList().catch((e) => msg(e.message, "bad")); },
   async loadList() {
     const gs = await api("/api/games");
@@ -1082,7 +1080,7 @@ const analysis = {
     const d = this.d, p = this.ply, m = p > 0 ? d.moves[p - 1] : null;
     let pos = d.positions[p], last = m ? m.uci : null, arrow = null, evalIdx = p;
     if (this.showBest && m && m.best_uci) { pos = d.positions[p - 1]; last = null; arrow = m.best_uci; evalIdx = p - 1; }
-    else if (this.arrows && this.bestAt(p)) arrow = this.bestAt(p).uci;
+    else if (settings.bestArrows && this.bestAt(p)) arrow = this.bestAt(p).uci;
     board.set({ fen: pos.fen, turn: pos.turn, check: pos.check, legal: [] },
               { last, arrow, orientation: this.orient,
                 badges: m && m.cls && !(this.showBest && m.best_uci) ? { [m.uci.slice(2, 4)]: m.cls } : {},
@@ -1100,9 +1098,8 @@ const analysis = {
       if (m.best_san && !["best", "good"].includes(m.cls))
         html += `<br>Meilleur coup : <b>${esc(m.best_san)}</b> <button id="an-showbest">${this.showBest ? "Revenir" : "Voir sur le plateau"}</button>`;
     }
-    if (this.arrows && !(this.showBest && m && m.best_uci)) { const b = this.bestAt(p); if (b) html += `<br><span class="dim">Meilleur coup ici :</span> <b>${esc(b.san)}</b>`; }
+    if (settings.bestArrows && !(this.showBest && m && m.best_uci)) { const b = this.bestAt(p); if (b) html += `<br><span class="dim">Meilleur coup ici :</span> <b>${esc(b.san)}</b>`; }
     $("#an-comment").innerHTML = html;
-    document.querySelectorAll("#ma-arrows, #an-arrows").forEach((b) => b.classList.toggle("on", this.arrows));
     const canBest = !!(m && m.best_san && !["best", "good"].includes(m.cls));
     $("#ma-best").disabled = !canBest; $("#ma-best").classList.toggle("on", canBest && this.showBest);
     $("#ma-prev").disabled = p <= 0; $("#ma-next").disabled = p >= d.moves.length;
@@ -1142,8 +1139,6 @@ $("#an-sumbg").onclick = closeSum;
 $("#ma-flip").onclick = () => $("#an-flip").click();
 $("#ma-prev").onclick = () => analysis.go(analysis.ply - 1);
 $("#ma-next").onclick = () => analysis.go(analysis.ply + 1);
-$("#ma-arrows").onclick = () => analysis.toggleArrows();
-$("#an-arrows").onclick = () => analysis.toggleArrows();
 $("#ma-best").onclick = () => { analysis.showBest = !analysis.showBest; analysis.render(); };
 $("#an-first").onclick = () => analysis.go(0);
 $("#an-prev").onclick = () => analysis.go(analysis.ply - 1);
@@ -1397,6 +1392,7 @@ document.querySelectorAll("[data-set]").forEach((el) => el.onchange = () => {
   settings[el.dataset.set] = el.type === "checkbox" ? el.checked : el.value;
   try { localStorage.setItem("settings", JSON.stringify(settings)); } catch (_) {}
   applyTheme(); board.render();
+  if (typeof analysis !== "undefined" && analysis.reviewing) analysis.render();   // flèches du meilleur coup : effet immédiat dans l'analyse
 });
 $("#open-settings").onclick = openSettings;
 $("#settings-close").onclick = () => { $("#settings").hidden = true; };
