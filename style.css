@@ -600,3 +600,32 @@ body.inpuzzle .pz-rating { font-size:1.9rem; }
 .humanctl[hidden] { display:none; }
 .humanctl input { flex:1; accent-color:var(--accent); height:32px; }
 .humanctl b { color:#fff; min-width:2.6em; text-align:right; font-size:1.05rem; }
+
+/* Indice des problèmes : la case de la pièce à jouer clignote en bleu (visible même si la pièce est déjà sélectionnée) */
+.sq.hintsq::after { content:""; position:absolute; inset:0; border:5px solid #1fa2ff; background:rgba(31,162,255,.30); pointer-events:none; z-index:3; animation:hintpulse .8s ease-in-out infinite alternate; }
+@keyframes hintpulse { from { opacity:.45; } to { opacity:1; } }
+
+/* Fin de partie contre un bot : défaite et nulle ont aussi leur animation */
+.board.lost, #board.lost { animation:lost .9s ease-out; }
+@keyframes lost {
+  0% { box-shadow:0 0 0 0 rgba(229,73,58,0); transform:none; }
+  15% { box-shadow:0 0 0 5px rgba(229,73,58,.95), 0 0 34px 8px rgba(229,73,58,.65); transform:translateX(-6px); }
+  30% { transform:translateX(6px); } 45% { transform:translateX(-4px); } 60% { transform:translateX(3px); }
+  75% { box-shadow:0 0 0 4px rgba(229,73,58,.6), 0 0 22px 4px rgba(229,73,58,.35); transform:none; }
+  100% { box-shadow:0 0 0 0 rgba(229,73,58,0); transform:none; } }
+.board.drawn, #board.drawn { animation:drawn .8s ease-out; }
+@keyframes drawn { 0% { box-shadow:0 0 0 0 rgba(240,180,40,0); } 25% { box-shadow:0 0 0 4px rgba(240,180,40,.9), 0 0 26px 6px rgba(240,180,40,.5); } 100% { box-shadow:0 0 0 0 rgba(240,180,40,0); } }
+.endmodal.lose { background:rgba(70,10,10,.5); }
+.endmodal.draw { background:rgba(60,45,5,.4); }
+.endcard.lose { border-top:4px solid #e5493a; animation:loseDrop .55s cubic-bezier(.25,1.2,.4,1); }
+.endcard.win { border-top:4px solid var(--accent); }
+.endcard.draw { border-top:4px solid #f0b428; }
+.endcard.lose h2 { color:#ff8f80; }
+.endcard.win h2 { color:#b5e48c; }
+.endcard.lose .endicon { animation:loseIcon .7s .25s ease-out both; }
+.endcard.win .endicon { animation:starpop .55s .1s cubic-bezier(.2,1.6,.4,1) both; }
+.endcard .cheer { color:var(--text); opacity:.85; }
+@keyframes loseDrop { from { transform:translateY(-26px) scale(.94); opacity:0; } to { transform:none; opacity:1; } }
+@keyframes loseIcon { 0% { transform:scale(0); } 50% { transform:scale(1.25) rotate(-10deg); } 70% { transform:rotate(8deg); } 100% { transform:none; } }
+/* barre du bas des problèmes : même couleur sous la barre, quoi que fasse la barre d'adresse de Safari */
+@media (max-width:1000px) { html:has(body.fixedtab) { background:var(--side); } }

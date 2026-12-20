@@ -54,7 +54,7 @@ const pieceSvg = (p, cls = "pc") =>
   `<svg class="${cls}" viewBox="0 0 45 45"><use href="#${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}"/></svg>`;
 
 /* ---------- Plateau (clic + glisser-déposer) ---------- */
-const APP_VERSION = 25;
+const APP_VERSION = 26;
 window.APP_VERSION = APP_VERSION;
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ANIM_MS = 190;
@@ -79,7 +79,7 @@ class Board {
   }
   set(data, opts = {}) {
     this.data = data; this.last = opts.last || null; this.sel = null; this.promo = null;
-    this.arrow = opts.arrow || null; this.interactive = !!opts.interactive; this.badges = opts.badges || {}; this.tint = opts.tint || null;
+    this.hintSq = opts.hintSq || null; this.arrow = opts.arrow || null; this.interactive = !!opts.interactive; this.badges = opts.badges || {}; this.tint = opts.tint || null;
     this.pre = opts.premove || null; this.preMode = !!opts.preMode; this.preDests = opts.preDests || {}; this.userColor = opts.userColor || "white";
     if (opts.orientation) this.orientation = opts.orientation;
     this.render();
@@ -125,6 +125,7 @@ class Board {
       let cls = el._base;
       if (settings.lastMove && this.last && (this.last.slice(0, 2) === sq || this.last.slice(2, 4) === sq)) cls += " last";
       if (this.sel === sq) cls += " sel";
+      if (this.hintSq === sq) cls += " hintsq";
       const tn = this.tint && this.tint.sqs.includes(sq) ? this.tint.color : "";
       if (tn) cls += " tint";
       if (el._tn !== tn) { el.style.setProperty("--tint", tn || "transparent"); el._tn = tn; }
@@ -567,11 +568,13 @@ const game = {
     const m = $("#endmodal"), o = this.outcome();
     m.hidden = !(o && this.endModal && atEnd && tab === "play");
     if (m.hidden) return;
-    m.innerHTML = `<div class="endcard"><button class="endx" id="end-close" title="Fermer">×</button>
+    m.className = "endmodal " + o.kind;
+    m.innerHTML = `<div class="endcard ${o.kind}"><button class="endx" id="end-close" title="Fermer">×</button>
       <div class="endicon">${BADGE[o.kind]}</div><h2>${o.title}</h2><div class="small">${o.sub}</div>
+      ${o.kind === "lose" ? `<div class="small cheer">${this.resigned ? "Pas grave, on se refait !" : "Pas de souci : analyse la partie pour voir où ça a basculé."}</div>` : ""}
       ${o.kind === "win" ? `<div class="endstars">${starsHtml(this.earned)}</div><div class="small">${this.earned === 3 ? "Sans aucune aide !" : `${this.aids} aide${this.aids > 1 ? "s" : ""} utilisée${this.aids > 1 ? "s" : ""}`}${this.newRecord ? " · nouveau record contre " + esc(this.bot.name) : ""}</div>` : ""}
       ${this.ucis.length >= 2 ? '<button id="end-analyse" class="btn primary big">Analyser la partie</button>' : ""}
-      <button id="end-replay" class="btn big">Rejouer</button></div>`;
+      <button id="end-replay" class="btn big">${o.kind === "lose" ? "Revanche" : "Rejouer"}</button></div>`;
     $("#end-close").onclick = () => { this.endModal = false; this.render(); };
     $("#end-replay").onclick = () => game.start().catch((e) => msg(e.message, "bad"));
     const a = $("#end-analyse");
@@ -623,7 +626,9 @@ const game = {
         if (this.newRecord) { all[key] = this.earned; try { localStorage.setItem("botstars", JSON.stringify(all)); } catch (_) {} }
       }
       const gid = this.gid;
-      setTimeout(() => { if (gid === this.gid) { this.endModal = true; this.render(); } }, 700);
+      this.render();
+      if (o) restart($("#board"), o.kind === "win" ? "solved" : o.kind === "lose" ? "lost" : "drawn");   // l'échiquier réagit tout de suite
+      setTimeout(() => { if (gid === this.gid) { this.endModal = true; this.render(); } }, o && o.kind === "lose" ? 1100 : 700);
     }
   },
   async onMove(uci) {
@@ -795,9 +800,11 @@ const puzzle = {
       const e = h[this.view];
       const live = this.view === h.length - 1;
       const ex = this.canExplore();
-      this.draw(e.d, { last: e.last, arrow: e.arrow, interactive: !this.busy && (ex || (live && !this.finished)),
+      const hv = live && this.hintInfo && this.state && this.hintInfo.fen === this.state.fen ? this.hintInfo : null;   // indice en cours sur cette position
+      this.draw(e.d, { last: e.last, arrow: e.arrow || (hv && hv.arrow ? hv.uci : null), hintSq: hv ? hv.uci.slice(0, 2) : null, interactive: !this.busy && (ex || (live && !this.finished)),
         badges: e.cls && e.last ? { [e.last.slice(2, 4)]: e.cls } : (this.finished && live && !this.branch && e.last ? { [e.last.slice(2, 4)]: "ok" } : undefined),
         tint: e.cls && e.last ? { sqs: [e.last.slice(0, 2), e.last.slice(2, 4)], color: CLSDEF[e.cls][3] } : null });
+      if (hv) board.select(hv.uci.slice(0, 2));
     }
     document.body.classList.toggle("pz-wrong", !!w && this.view === h.length);   // barre « erreur » seulement sur le mauvais coup ; sinon barre normale (Indice…)
     const max = h.length - 1 + (w ? 1 : 0);
@@ -915,7 +922,7 @@ const puzzle = {
   },
   resume() { if (this.p) this.redraw(); else this.load(); },
   async load() {
-    $("#next").hidden = true; this.finished = false; this.mistake = false; this.busy = true; this.reveal = false; this.wrong = null; this.syncWrong(); this.hist = [];
+    $("#next").hidden = true; this.finished = false; this.mistake = false; this.hintInfo = null; this.busy = true; this.reveal = false; this.wrong = null; this.syncWrong(); this.hist = [];
     this.revealed = false; this.branch = null; this.setBranch(false); this.evals.clear();
     try {
       const p = await api("/api/puzzle/next?theme=" + encodeURIComponent($("#theme").value));
@@ -986,8 +993,11 @@ const puzzle = {
     if (!this.p || this.busy || this.view !== this.hist.length - 1) return;
     const r = await api("/api/puzzle/hint", { id: this.p.id, ply: this.ply });
     await this.fail();
-    this.show(); board.select(r.uci.slice(0, 2));
-    msg("Indice : joue cette pièce (le problème compte comme raté).");
+    // 1er clic : la pièce à jouer ; 2e clic (même position) : + la flèche ; 3e : retour à la pièce seule ; etc.
+    const fen = this.state.fen, step = this.hintInfo && this.hintInfo.fen === fen ? this.hintInfo.step + 1 : 0;
+    this.hintInfo = { fen, uci: r.uci, step, arrow: step % 2 === 1 };
+    this.show();
+    msg(this.hintInfo.arrow ? "Indice : voici le coup à jouer (flèche)." : "Indice : joue cette pièce (le problème compte comme raté).");
   },
   async skip() {
     if (this.p && !this.finished) await this.fail();
