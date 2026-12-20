@@ -629,3 +629,5 @@ body.inpuzzle .pz-rating { font-size:1.9rem; }
 @keyframes loseIcon { 0% { transform:scale(0); } 50% { transform:scale(1.25) rotate(-10deg); } 70% { transform:rotate(8deg); } 100% { transform:none; } }
 /* barre du bas des problèmes : même couleur sous la barre, quoi que fasse la barre d'adresse de Safari */
 @media (max-width:1000px) { html:has(body.fixedtab) { background:var(--side); } }
+
+#an-arrows.on { background:var(--accent); color:#fff; }
