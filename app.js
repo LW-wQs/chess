@@ -54,7 +54,7 @@ const pieceSvg = (p, cls = "pc") =>
   `<svg class="${cls}" viewBox="0 0 45 45"><use href="#${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}"/></svg>`;
 
 /* ---------- Plateau (clic + glisser-déposer) ---------- */
-const APP_VERSION = 30;
+const APP_VERSION = 31;
 window.APP_VERSION = APP_VERSION;
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ANIM_MS = 190;
@@ -1044,6 +1044,45 @@ const winPct = (cp) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
 
 const analysis = {
   reviewing: false, d: null, ply: 0, showBest: false, orient: "white",
+  br: null, cache: new Map(), busy: false,   // br = variante en cours : { base, items:[{st,san,uci,cp,best,bestSan,cls,loss}], idx }
+  async stateOf(fen) { if (!this.cache.has(fen)) this.cache.set(fen, await api("/api/state", { fen })); return this.cache.get(fen); },
+  nav(delta) {   // précédent / suivant, dans la partie ou dans la variante
+    if (!this.br) return this.go(this.ply + delta);
+    const i = this.br.idx + delta;
+    if (i < 0) return this.go(this.br.base);   // retour à la position de départ de la variante
+    this.br.idx = Math.min(i, this.br.items.length - 1); this.render();
+  },
+  exitBranch() { if (this.br) this.go(this.br.base); },
+  async onMove(uci) {   // le joueur joue un autre coup : on ouvre (ou on prolonge) une variante, évaluée par le moteur
+    if (this.busy || !this.reviewing) return;
+    const d = this.d, br = this.br;
+    if (!br && d.moves[this.ply] && d.moves[this.ply].uci === uci) return this.go(this.ply + 1);   // c'est le coup de la partie
+    this.busy = true;
+    try {
+      const cur = br ? br.items[br.idx].st : await this.stateOf(d.positions[this.ply].fen);
+      const before = br ? { cp: br.items[br.idx].cp, best: br.items[br.idx].best, bestSan: br.items[br.idx].bestSan } : { cp: d.evals[this.ply], best: (this.bestAt(this.ply) || {}).uci, bestSan: (this.bestAt(this.ply) || {}).san };
+      const r = await api("/api/play", { fen: cur.fen, uci });
+      const ev = await api("/api/eval", { fen: r.fen, ms: 400 });
+      const white = cur.turn === "white", pb = winPct(before.cp), pa = winPct(ev.cp);
+      const loss = Math.max(0, white ? pb - pa : pa - pb), isBest = !!before.best && before.best === uci;
+      const cls = isBest ? "best" : loss >= 15 ? "blunder" : loss >= 10 ? "mistake" : loss >= 5 ? "inaccuracy" : loss >= 2 ? "good" : "excellent";
+      const nb = this.br || (this.br = { base: this.ply, items: [], idx: -1 });
+      nb.items = nb.items.slice(0, nb.idx + 1);
+      nb.items.push({ st: r, san: r.san, uci, cp: ev.cp, over: ev.over, best: ev.best, bestSan: ev.san, cls, loss, before });
+      nb.idx = nb.items.length - 1;
+    } catch (e) { msg(e.message, "bad"); }
+    this.busy = false; this.render();
+  },
+  setEval(cp, over) {   // barre d'évaluation : fond clair = Blancs, fond sombre = Noirs ; le texte se place du côté qui mène
+    const bar = $("#evalbar"), a = Math.abs(cp), mate = a >= 9000;
+    $("#evalfill").style.width = winPct(cp).toFixed(1) + "%";
+    const side = a < 25 ? "eq" : cp > 0 ? "w" : "b", who = cp > 0 ? "Blancs" : "Noirs";
+    const num = mate ? (over ? "#" : "M" + (10000 - a)) : (cp >= 0 ? "+" : "−") + (a / 100).toFixed(1);
+    const word = mate ? (over ? `Mat · ${who} gagnent` : `Mat en ${10000 - a} pour les ${who}`)
+      : side === "eq" ? "Égalité" : `${who} ${a < 80 ? "légèrement mieux" : a < 200 ? "mieux" : a < 500 ? "nettement mieux" : "gagnants"}`;
+    bar.className = "evalbar " + side;
+    $("#evaltxt").innerHTML = `<b>${num}</b><span>${word}</span>`;
+  },
   bestAt(p) { const n = this.d.moves[p]; return n ? { uci: n.best_uci || n.uci, san: n.best_san || n.san } : null; },   // meilleur coup depuis la position p
   resume() { if (this.reviewing) this.render(); else this.loadList().catch((e) => msg(e.message, "bad")); },
   async loadList() {
@@ -1078,7 +1117,7 @@ const analysis = {
       bz.hidden = true;
       st.textContent = "";
     }
-    this.d = d; this.ply = 0; this.showBest = false; this.orient = d.user_color;
+    this.d = d; this.ply = 0; this.showBest = false; this.br = null; this.cache = new Map(); this.orient = d.user_color;
     this.reviewing = true;
     $("#an-list").hidden = true; $("#an-review").hidden = false;
     layout(); this.renderSummary(); this.render();
@@ -1088,22 +1127,44 @@ const analysis = {
     $("#an-list").hidden = false; $("#an-review").hidden = true;
     layout(); msg(""); this.loadList();
   },
-  go(p) { this.ply = Math.max(0, Math.min(this.d.moves.length, p)); this.showBest = false; this.render(); },
+  go(p) { this.br = null; this.ply = Math.max(0, Math.min(this.d.moves.length, p)); this.showBest = false; this.render(); },
+  renderBranch() {
+    const d = this.d, br = this.br, it = br.items[br.idx], st = it.st;
+    const fin = !!st.result;
+    board.set(st, { last: it.uci, orientation: this.orient, interactive: !fin,
+      arrow: settings.bestArrows && it.best ? it.best : null,
+      badges: { [it.uci.slice(2, 4)]: it.cls }, tint: { sqs: [it.uci.slice(0, 2), it.uci.slice(2, 4)], color: CLSDEF[it.cls][3] } });
+    const tag = (c) => (c === d.user_color ? "toi" : "");
+    setBars(this.orient, { white: [d.white, tag("white")], black: [d.black, tag("black")] }, st.fen);
+    this.setEval(it.cp, it.over);
+    const lab = (k) => { const pl = br.base + k + 1; return `${Math.floor((pl - 1) / 2) + 1}${(pl - 1) % 2 === 0 ? "." : "..."}`; };
+    const line = br.items.map((x, k) => `<span class="vmv${k === br.idx ? " cur" : ""}" data-vi="${k}">${(k === 0 || (br.base + k) % 2 === 0) ? lab(k) + " " : ""}${esc(x.san)}</span>`).join(" ");
+    let html = `<div class="varhead"><span class="vtag">Variante</span><button id="an-varexit" class="btn small">↩ Retour à la partie</button></div><div class="varline">${line}</div>`
+      + `<i class="ci big">${BADGE[it.cls]}</i><b>${lab(br.idx)} ${esc(it.san)}</b> est ${CLS[it.cls][2]}` + (it.loss >= 5 ? ` <span class="dim">(−${Math.round(it.loss)} % de chances)</span>` : "");
+    if (it.before.best && it.before.best !== it.uci && !["best", "good", "excellent"].includes(it.cls)) html += `<br>Meilleur coup : <b>${esc(it.before.bestSan || "")}</b>`;
+    if (settings.bestArrows && it.bestSan && !fin) html += `<br><span class="dim">Meilleur coup ici :</span> <b>${esc(it.bestSan)}</b>`;
+    $("#an-comment").innerHTML = html;
+    $("#an-varexit").onclick = () => this.exitBranch();
+    $("#an-comment").querySelectorAll(".vmv").forEach((n) => (n.onclick = () => { br.idx = +n.dataset.vi; this.render(); }));
+    $("#ma-best").disabled = true; $("#ma-best").classList.remove("on");
+    $("#ma-prev").disabled = false; $("#ma-next").disabled = br.idx >= br.items.length - 1;
+    renderMoveList($("#an-moves"), d.moves, br.base);
+  },
   render() {
+    if (this.br) return this.renderBranch();
     const d = this.d, p = this.ply, m = p > 0 ? d.moves[p - 1] : null;
     let pos = d.positions[p], last = m ? m.uci : null, arrow = null, evalIdx = p;
     if (this.showBest && m && m.best_uci) { pos = d.positions[p - 1]; last = null; arrow = m.best_uci; evalIdx = p - 1; }
     else if (settings.bestArrows && this.bestAt(p)) arrow = this.bestAt(p).uci;
-    board.set({ fen: pos.fen, turn: pos.turn, check: pos.check, legal: [] },
-              { last, arrow, orientation: this.orient,
+    const stt = this.cache.get(pos.fen), canPlay = !!stt && !(this.showBest && m && m.best_uci);
+    board.set(stt || { fen: pos.fen, turn: pos.turn, check: pos.check, legal: [] },
+              { last, arrow, orientation: this.orient, interactive: canPlay,
                 badges: m && m.cls && !(this.showBest && m.best_uci) ? { [m.uci.slice(2, 4)]: m.cls } : {},
                 tint: m && m.cls && last ? { sqs: [m.uci.slice(0, 2), m.uci.slice(2, 4)], color: CLSDEF[m.cls][3] } : null });
     const tag = (c) => (c === d.user_color ? "toi" : "");
     setBars(this.orient, { white: [d.white, tag("white")], black: [d.black, tag("black")] }, pos.fen);
-    const cp = d.evals[evalIdx];
-    $("#evalfill").style.width = winPct(cp).toFixed(1) + "%";
-    $("#evaltxt").textContent = Math.abs(cp) >= 9000 ? (cp > 0 ? "Mat blancs" : "Mat noirs")
-      : (cp >= 0 ? "+" : "") + (cp / 100).toFixed(1);
+    this.setEval(d.evals[evalIdx], evalIdx === d.moves.length && Math.abs(d.evals[evalIdx]) >= 9999);
+    if (!stt) this.stateOf(pos.fen).then(() => { if (!this.br && this.reviewing && this.d === d && this.ply === p) this.render(); }).catch(() => {});
     let html = "Position de départ.";
     if (m) {
       const label = `${Math.floor((p - 1) / 2) + 1}${(p - 1) % 2 === 0 ? "." : "..."} ${esc(m.san)}`;
@@ -1150,12 +1211,12 @@ const verEl = $("#app-version"); if (verEl) verEl.textContent = "Version de l'ap
 $("#ma-sum").onclick = () => { document.body.classList.add("sumopen"); $("#an-sumbg").hidden = false; };
 $("#an-sumbg").onclick = closeSum;
 $("#ma-flip").onclick = () => $("#an-flip").click();
-$("#ma-prev").onclick = () => analysis.go(analysis.ply - 1);
-$("#ma-next").onclick = () => analysis.go(analysis.ply + 1);
+$("#ma-prev").onclick = () => analysis.nav(-1);
+$("#ma-next").onclick = () => analysis.nav(1);
 $("#ma-best").onclick = () => { analysis.showBest = !analysis.showBest; analysis.render(); };
 $("#an-first").onclick = () => analysis.go(0);
-$("#an-prev").onclick = () => analysis.go(analysis.ply - 1);
-$("#an-next").onclick = () => analysis.go(analysis.ply + 1);
+$("#an-prev").onclick = () => analysis.nav(-1);
+$("#an-next").onclick = () => analysis.nav(1);
 $("#an-last").onclick = () => analysis.go(1e9);
 $("#an-flip").onclick = () => { analysis.orient = analysis.orient === "white" ? "black" : "white"; analysis.render(); };
 $("#an-import-toggle").onclick = () => { const b = $("#an-import"); b.hidden = !b.hidden; };
@@ -1418,7 +1479,7 @@ document.addEventListener("keydown", (e) => {
   const dir = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
   if (!dir) return;
   if (tab === "play") game.go(game.view + dir);
-  if (tab === "analysis" && analysis.reviewing) analysis.go(analysis.ply + dir);
+  if (tab === "analysis" && analysis.reviewing) analysis.nav(dir);
 });
 
 /* ---------- Stats ---------- */
@@ -1500,7 +1561,7 @@ async function loadStats() {
 }
 
 /* ---------- Init ---------- */
-const board = new Board($("#board"), (uci) => (tab === "play" ? game.onMove(uci) : puzzle.onMove(uci)));
+const board = new Board($("#board"), (uci) => (tab === "play" ? game.onMove(uci) : tab === "analysis" ? analysis.onMove(uci) : puzzle.onMove(uci)));
 board.onPremove = (from, to) => { if (tab === "play") game.setPremove(from, to); };
 board.onPremoveCancel = () => { if (tab === "play") game.clearPremove(); };
 $("#coach-av").innerHTML = avatarSvg(COACH_AV);
